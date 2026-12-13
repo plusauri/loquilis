@@ -43,42 +43,42 @@ import loquilis.agents.RunnerState
 import loquilis.store.DataGoes
 
 /** Where one agent's setup stands: the runner, a download under way, and what went wrong. */
-class SetupState(
-    val agent: String,
+public class SetupState(
+    public val agent: String,
     private val setup: OllamaSetup,
-    val models: List<CatalogModel> = OllamaSetup.catalog,
-    val memoryGb: Double = OllamaSetup.installedMemoryGb(),
-    val freeDiskGb: () -> Double = OllamaSetup::freeDiskGb,
+    public val models: List<CatalogModel> = OllamaSetup.catalog,
+    public val memoryGb: Double = OllamaSetup.installedMemoryGb(),
+    public val freeDiskGb: () -> Double = OllamaSetup::freeDiskGb,
     /** The model this agent's latest conversation used, offered first. */
     private val lastUsed: String? = null,
     /** Offline only is on, so nothing is downloaded and no site is opened. */
-    val offlineOnly: Boolean = false,
+    public val offlineOnly: Boolean = false,
     /** The agent calls tools, so only models that can are offered. */
-    val toolsOnly: Boolean = false,
+    public val toolsOnly: Boolean = false,
 ) {
-    var runner by mutableStateOf<RunnerState?>(null)
+    public var runner: RunnerState? by mutableStateOf<RunnerState?>(null)
         private set
-    var pulling by mutableStateOf<CatalogModel?>(null)
+    public var pulling: CatalogModel? by mutableStateOf<CatalogModel?>(null)
         private set
-    var progress by mutableStateOf<PullProgress?>(null)
+    public var progress: PullProgress? by mutableStateOf<PullProgress?>(null)
         private set
-    var problem by mutableStateOf<String?>(null)
+    public var problem: String? by mutableStateOf<String?>(null)
         private set
 
     private val usable: List<CatalogModel> get() = models.filter { !toolsOnly || it.tools }
 
     /** The model suggested for this computer, listed first. */
-    val recommended: CatalogModel? get() = usable.takeIf { it.isNotEmpty() }?.let { OllamaSetup.recommend(it, memoryGb) }
+    public val recommended: CatalogModel? get() = usable.takeIf { it.isNotEmpty() }?.let { OllamaSetup.recommend(it, memoryGb) }
 
     /** Whether [model] leaves most of the memory to everything else. */
-    fun suits(model: CatalogModel): Boolean = OllamaSetup.suits(model, memoryGb)
+    public fun suits(model: CatalogModel): Boolean = OllamaSetup.suits(model, memoryGb)
 
     /** The models on this computer that the agent can use, the one used last first. Empty until the runner is ready. */
-    val installed: List<String>
+    public val installed: List<String>
         get() = (runner as? RunnerState.Ready)?.models.orEmpty().filter { !toolsOnly || it in withTools }.sortedByDescending { it == lastUsed }
 
     /** Catalog models not on this computer yet, the recommended one first. */
-    val offered: List<CatalogModel>
+    public val offered: List<CatalogModel>
         get() {
             val here = (runner as? RunnerState.Ready)?.models.orEmpty().toSet()
             return (listOfNotNull(recommended) + (usable - setOfNotNull(recommended))).filter { it.name !in here }
@@ -88,7 +88,7 @@ class SetupState(
 
     private var download: Job? = null
 
-    suspend fun refresh() {
+    public suspend fun refresh() {
         val checked = withContext(Dispatchers.IO) { setup.check() }
         if (toolsOnly && checked is RunnerState.Ready) {
             withTools = withContext(Dispatchers.IO) { checked.models.filter(setup::canUseTools).toSet() }
@@ -96,13 +96,13 @@ class SetupState(
         runner = checked
     }
 
-    fun start() = setup.start()
+    public fun start(): Unit = setup.start()
 
     /**
      * Downloads [model] into the runner and says whether it arrived. Ends quietly when [cancel]led and says
      * why when it fails.
      */
-    suspend fun download(model: CatalogModel): Boolean {
+    public suspend fun download(model: CatalogModel): Boolean {
         pulling = model
         problem = null
         return try {
@@ -122,7 +122,7 @@ class SetupState(
         download = job
     }
 
-    fun cancel() {
+    public fun cancel() {
         download?.cancel()
     }
 }

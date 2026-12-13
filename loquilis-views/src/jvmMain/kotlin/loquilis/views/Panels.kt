@@ -14,28 +14,28 @@ import plusauri.ui.PanelSide
  * A side panel the window lays out: whether it shows and how wide it is. [onSettle] hears each fold and the end
  * of each resize, so a host keeps the result once rather than at every frame of a drag.
  */
-class PanelState(
+public class PanelState(
     shown: Boolean,
     width: Dp,
     private val minWidth: Dp,
     private val maxWidth: Dp,
     private val onSettle: (PanelState) -> Unit = {},
 ) {
-    var shown by mutableStateOf(shown)
+    public var shown: Boolean by mutableStateOf(shown)
         private set
-    var width by mutableStateOf(width.coerceIn(minWidth, maxWidth))
+    public var width: Dp by mutableStateOf(width.coerceIn(minWidth, maxWidth))
         private set
 
-    fun toggle() {
+    public fun toggle() {
         shown = !shown
         onSettle(this)
     }
 
-    fun resize(by: Dp) {
+    public fun resize(by: Dp) {
         width = (width + by).coerceIn(minWidth, maxWidth)
     }
 
-    fun settle() = onSettle(this)
+    public fun settle(): Unit = onSettle(this)
 }
 
 /**

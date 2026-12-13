@@ -28,7 +28,7 @@ fun tempDir(): Path = Files.createTempDirectory("loquilis-views").also { dir ->
 }
 
 fun Store.recordFixtureTake(): String {
-    fun open(name: String) = checkNotNull(Fixture::class.java.getResourceAsStream("/fixtures/claude-take/$name")) { name }
+    fun open(name: String) = checkNotNull(Fixture::class.java.getResourceAsStream("/claude-take/$name")) { name }
     return recordTake(this, open("conversation.json"), open("raw.jsonl.gz"))
 }
 

@@ -13,9 +13,9 @@ import loquilis.model.TurnSummary
  * How entries add up to a [TurnSummary]. The store folds these on every write, and a rebuild folds the
  * same functions over stored entries, so the two cannot disagree.
  */
-object Turns {
+public object Turns {
     /** [current] after appending [entry]: a new turn for a user message, else the same turn grown. */
-    fun append(current: TurnSummary?, entry: Entry, branchId: String): TurnSummary? {
+    public fun append(current: TurnSummary?, entry: Entry, branchId: String): TurnSummary? {
         val kind = entry.body?.kind
         if (kind is EntryKind.User) {
             return TurnSummary(
@@ -44,7 +44,7 @@ object Turns {
     }
 
     /** [turn] after [entry] changed in place. Only a reply's promotion changes what a turn shows. */
-    fun update(turn: TurnSummary, entry: Entry): TurnSummary = withReply(turn, entry)
+    public fun update(turn: TurnSummary, entry: Entry): TurnSummary = withReply(turn, entry)
 
     private fun withReply(turn: TurnSummary, entry: Entry): TurnSummary {
         val text = (entry.body?.kind as? EntryKind.Text)?.text ?: return turn
@@ -56,7 +56,7 @@ object Turns {
 }
 
 /** The text search should find in [entry]. Private entries stay out, as they are hidden by default. */
-fun searchableText(entry: Entry, store: Store): String? = when (val kind = entry.body?.kind) {
+internal fun searchableText(entry: Entry, store: Store): String? = when (val kind = entry.body?.kind) {
     is EntryKind.User -> store.text(kind.message.text)
     is EntryKind.Text -> store.text(kind.text.text)
     is EntryKind.Call -> listOf(kind.call.description, kind.call.target_path, store.text(kind.call.input))

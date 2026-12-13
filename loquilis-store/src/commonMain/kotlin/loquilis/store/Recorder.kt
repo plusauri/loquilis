@@ -12,18 +12,18 @@ import loquilis.model.ParserRef
  * Writes one conversation as it happens. A raw line and what was parsed from it commit together, so a
  * crash can never leave an entry without its line.
  */
-class Recorder(private val store: Store, private val conversationId: String, private val parser: AgentParser) {
-    fun userMessage(text: String, at: Instant) = store.transaction { parser.userMessage(text, at).forEach(::apply) }
+public class Recorder(private val store: Store, private val conversationId: String, private val parser: AgentParser) {
+    public fun userMessage(text: String, at: Instant): Unit = store.transaction { parser.userMessage(text, at).forEach(::apply) }
 
-    fun line(line: String, at: Instant) = store.transaction {
+    public fun line(line: String, at: Instant): Unit = store.transaction {
         val seq = store.appendRaw(conversationId, line)
         parser.line(seq, line, at).forEach(::apply)
     }
 
-    fun abandon(at: Instant) = store.transaction { parser.abandon(at).forEach(::apply) }
+    public fun abandon(at: Instant): Unit = store.transaction { parser.abandon(at).forEach(::apply) }
 
     /** Stores one output of a parser that runs elsewhere, as a live session's does. */
-    fun apply(output: ParseOutput) {
+    public fun apply(output: ParseOutput) {
         when (output) {
             is ParseOutput.Append -> store.appendEntry(output.entry)
             is ParseOutput.Update -> store.updateEntry(output.entry)
@@ -58,7 +58,7 @@ class Recorder(private val store: Store, private val conversationId: String, pri
  * after the raw lines of the entry before it. Holds the conversation in memory while it runs. Returns how many
  * entries it changed.
  */
-fun recover(store: Store, conversationId: String, at: Instant, parserOf: (newId: () -> String) -> AgentParser): Int {
+public fun recover(store: Store, conversationId: String, at: Instant, parserOf: (newId: () -> String) -> AgentParser): Int {
     val stored = ArrayList<Entry>()
     store.forEachEntry(conversationId) { stored += it }
     val ids = ArrayDeque(stored.map { it.id })

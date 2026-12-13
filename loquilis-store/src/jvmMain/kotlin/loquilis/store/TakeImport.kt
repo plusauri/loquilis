@@ -17,7 +17,7 @@ import loquilis.model.AgentBinding
 import loquilis.model.Conversation
 
 /** Records a take, one recorded agent session in a folder holding `conversation.json` and `raw.jsonl.gz`, and returns its id. */
-fun recordTake(store: Store, folder: Path): String =
+public fun recordTake(store: Store, folder: Path): String =
     recordTake(store, Files.newInputStream(folder.resolve("conversation.json")), Files.newInputStream(folder.resolve("raw.jsonl.gz")))
 
 /**
@@ -25,7 +25,7 @@ fun recordTake(store: Store, folder: Path): String =
  * stream does not echo the user, so each turn's message comes from the record, ahead of the lines up to
  * its `result`. Returns the new conversation's id.
  */
-fun recordTake(store: Store, record: InputStream, raw: InputStream): String {
+public fun recordTake(store: Store, record: InputStream, raw: InputStream): String {
     val take = record.bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
     val lines = GZIPInputStream(raw).bufferedReader().use { it.readLines() }
     val turns = take["turns"]?.jsonArray.orEmpty().map { it.jsonObject["client"]?.jsonObject }

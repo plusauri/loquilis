@@ -4,6 +4,7 @@ plugins {
 }
 
 kotlin {
+    explicitApi()
     // Wire writes its Kotlin into the tracked src/commonMain/kotlin/loquilis/model/, so a schema change
     // shows up in review. Its repeated-field decoder emits `list!!`, which the compiler calls an
     // unnecessary assertion, and there is no per-file switch for generated code.

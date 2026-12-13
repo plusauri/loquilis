@@ -3,6 +3,7 @@ plugins {
 }
 
 kotlin {
+    explicitApi()
     jvm()
 
     jvmToolchain(17)
@@ -18,8 +19,12 @@ kotlin {
             implementation(kotlin("test"))
         }
 
-        jvmTest.dependencies {
-            implementation("org.junit.jupiter:junit-jupiter-api:5.11.4")
+        jvmTest {
+            // The recorded take the parsers are tested on (sample/, CC BY 4.0), shared with the app and the other tests.
+            resources.srcDir("../sample")
+            dependencies {
+                implementation("org.junit.jupiter:junit-jupiter-api:5.11.4")
+            }
         }
     }
 }

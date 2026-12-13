@@ -19,19 +19,19 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** How far a computer is from talking to a model through Ollama. */
-sealed interface RunnerState {
-    data object NotInstalled : RunnerState
+public sealed interface RunnerState {
+    public data object NotInstalled : RunnerState
 
-    data object NotRunning : RunnerState
+    public data object NotRunning : RunnerState
 
-    data object NoModels : RunnerState
+    public data object NoModels : RunnerState
 
     /** Ready, with the models that run here. Cloud models are left out, since they would send data away. */
-    data class Ready(val models: List<String>) : RunnerState
+    public data class Ready(val models: List<String>) : RunnerState
 }
 
 /** One open model offered for download. */
-data class CatalogModel(
+public data class CatalogModel(
     val name: String,
     val label: String,
     val maker: String,
@@ -43,14 +43,14 @@ data class CatalogModel(
 )
 
 /** A download under way: [completed] of [total] bytes, summed over its parts, and what Ollama is doing. */
-data class PullProgress(val status: String, val completed: Long, val total: Long)
+public data class PullProgress(val status: String, val completed: Long, val total: Long)
 
 /**
  * Gets a newcomer from nothing to a model that answers, with Ollama: whether it is installed and running,
  * which model suits this computer, and the download. It never installs Ollama itself: the person gets it
  * from Ollama's own site, as with any app, so nothing fetched from the internet runs unseen.
  */
-class OllamaSetup(
+public class OllamaSetup(
     private val baseUrl: String = "http://localhost:11434",
     private val installedAt: List<File> = DEFAULT_PLACES,
     /** `-g` leaves Loquilis in front, so a newcomer stays on the card and not on Ollama's own welcome. */
@@ -58,19 +58,19 @@ class OllamaSetup(
 ) {
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
 
-    fun check(): RunnerState {
+    public fun check(): RunnerState {
         val answer = try {
             client.send(HttpRequest.newBuilder(URI.create("$baseUrl/api/tags")).timeout(Duration.ofSeconds(3)).GET().build(), HttpResponse.BodyHandlers.ofString())
         } catch (_: IOException) {
             return if (installedAt.any(File::exists)) RunnerState.NotRunning else RunnerState.NotInstalled
         }
         val listed = (Json.parseToJsonElement(answer.body()) as? JsonObject)?.get("models") as? JsonArray
-        val models = listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.filterNot(::isCloudModel)
+        val models = listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.filterNot(Ollama::isCloudModel)
         return if (models.isEmpty()) RunnerState.NoModels else RunnerState.Ready(models)
     }
 
     /** Whether Ollama says [model] can call tools. Not knowing reads as no. */
-    fun canUseTools(model: String): Boolean {
+    public fun canUseTools(model: String): Boolean {
         val call = HttpRequest.newBuilder(URI.create("$baseUrl/api/show"))
             .timeout(Duration.ofSeconds(3))
             .header("Content-Type", "application/json")
@@ -82,7 +82,7 @@ class OllamaSetup(
     }
 
     /** Opens the Ollama app, which starts its runner. Whether it worked shows in the next [check]. */
-    fun start() {
+    public fun start() {
         runCatching { ProcessBuilder(launch).redirectErrorStream(true).start() }
     }
 
@@ -90,7 +90,7 @@ class OllamaSetup(
      * Downloads [model], reporting as it goes, until Ollama says it is done. Throws with Ollama's own words
      * when it refuses. Interrupting the calling thread stops it.
      */
-    fun pull(model: String, progress: (PullProgress) -> Unit) {
+    public fun pull(model: String, progress: (PullProgress) -> Unit) {
         val body = buildJsonObject {
             put("model", model)
             put("stream", true)
@@ -123,9 +123,9 @@ class OllamaSetup(
         if (!done) throw IOException("The download of $model ended before it finished.")
     }
 
-    companion object {
+    public companion object {
         /** Where the Mac app and the command-line tool put Ollama. */
-        val DEFAULT_PLACES = listOf(
+        public val DEFAULT_PLACES: List<File> = listOf(
             File("/Applications/Ollama.app"),
             File(System.getProperty("user.home"), "Applications/Ollama.app"),
             File("/usr/local/bin/ollama"),
@@ -133,15 +133,15 @@ class OllamaSetup(
         )
 
         /** Ollama's download page, opened in the person's browser. */
-        const val DOWNLOAD_PAGE = "https://ollama.com/download"
+        public const val DOWNLOAD_PAGE: String = "https://ollama.com/download"
 
         /** The models offered, from the catalog that ships inside. */
-        val catalog: List<CatalogModel> by lazy {
+        public val catalog: List<CatalogModel> by lazy {
             val text = checkNotNull(OllamaSetup::class.java.getResource("/loquilis/local-models.json")) { "local-models.json is missing" }.readText()
             readCatalog(text)
         }
 
-        fun readCatalog(text: String): List<CatalogModel> =
+        public fun readCatalog(text: String): List<CatalogModel> =
             ((Json.parseToJsonElement(text) as JsonObject)["models"] as JsonArray).map { item ->
                 val model = item as JsonObject
                 fun number(key: String) = (model[key] as JsonPrimitive).doubleOrNull ?: 0.0
@@ -160,19 +160,19 @@ class OllamaSetup(
          * The largest model that leaves most of the memory to everything else: one using over about a third
          * made a 16 GB Mac with other work open stutter. With too little memory for any, the smallest.
          */
-        fun recommend(models: List<CatalogModel>, memoryGb: Double = installedMemoryGb()): CatalogModel =
+        public fun recommend(models: List<CatalogModel>, memoryGb: Double = installedMemoryGb()): CatalogModel =
             models.filter { it.memoryGb <= memoryGb * SHARE }.maxByOrNull { it.memoryGb } ?: models.minBy { it.memoryGb }
 
         /** Whether [model] leaves most of [memoryGb] to everything else, as [recommend] wants. */
-        fun suits(model: CatalogModel, memoryGb: Double): Boolean = model.memoryGb <= memoryGb * SHARE
+        public fun suits(model: CatalogModel, memoryGb: Double): Boolean = model.memoryGb <= memoryGb * SHARE
 
-        fun installedMemoryGb(): Double {
+        public fun installedMemoryGb(): Double {
             val bean = ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
             return (bean?.totalMemorySize ?: 0L) / GB
         }
 
         /** Disk free where Ollama keeps models, under the home folder. */
-        fun freeDiskGb(): Double = File(System.getProperty("user.home")).usableSpace / GB
+        public fun freeDiskGb(): Double = File(System.getProperty("user.home")).usableSpace / GB
 
         // A third: at 0.35 an 8 GB Mac (8.6 GB as Java reads it) just took gemma3:4b at 2.9 GB, leaving too little.
         private const val SHARE = 0.33

@@ -36,7 +36,7 @@ import loquilis.model.Visibility
  * conversation of any length is immediate.
  */
 @Composable
-fun TreeView(state: ConversationState, list: LazyListState) {
+public fun TreeView(state: ConversationState, list: LazyListState) {
     val pager = state.pager
 
     LaunchedEffect(Unit) {

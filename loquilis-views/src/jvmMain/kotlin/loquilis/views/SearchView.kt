@@ -44,7 +44,7 @@ private const val TYPING_PAUSE_MS = 120L
 
 /** Full-text search. Choosing a hit goes to that entry in the view search was opened from. */
 @Composable
-fun SearchView(state: ConversationState) {
+public fun SearchView(state: ConversationState) {
     val palette = LocalPalette.current
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }

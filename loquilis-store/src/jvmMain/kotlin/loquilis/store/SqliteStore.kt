@@ -40,7 +40,7 @@ import okio.ByteString.Companion.toByteString
  * The [Store] as one SQLite file in WAL mode, with large blobs as files in a folder beside it. One
  * connection writes and another reads, so a view can page while an agent writes.
  */
-class SqliteStore private constructor(
+public class SqliteStore private constructor(
     private val path: Path,
     private val fileBlobBytes: Int,
     private val rawBlockBytes: Int,
@@ -238,7 +238,7 @@ class SqliteStore private constructor(
 
     // Entries
 
-    override fun appendEntry(entry: Entry) = transaction {
+    override fun appendEntry(entry: Entry): Unit = transaction {
         val row = insertEntry(entry)
         index(row, entry)
         val conversation = checkNotNull(conversationInWrite(entry.conversation_id)) { "no conversation ${entry.conversation_id}" }
@@ -265,7 +265,7 @@ class SqliteStore private constructor(
         e.raw?.first_seq, e.raw?.last_seq, e.body?.encode(), extensionBytes(e.extensions),
     ) { it.next(); it.getLong(1) }
 
-    override fun updateEntry(entry: Entry) = transaction {
+    override fun updateEntry(entry: Entry): Unit = transaction {
         val (row, oldBody) = checkNotNull(
             writerQuery("SELECT row, body FROM entry WHERE id = ?", entry.id) { rows -> rows.one { it.getLong(1) to it.getBytes(2) } },
         ) { "update of nothing: ${entry.id}" }
@@ -386,7 +386,7 @@ class SqliteStore private constructor(
         conversationId, branchId, seq,
     ) { it.next(); it.getInt(1) }
 
-    override fun rebuildTurns(conversationId: String) = transaction {
+    override fun rebuildTurns(conversationId: String): Unit = transaction {
         val branchId = checkNotNull(conversationInWrite(conversationId)).main_branch_id
         write("DELETE FROM turn WHERE conversation_id = ?", conversationId)
         var current: TurnSummary? = null
@@ -503,12 +503,12 @@ class SqliteStore private constructor(
 
     private fun gunzip(bytes: ByteArray): ByteArray = GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
 
-    companion object {
+    public companion object {
         private const val NANOS = 1_000_000_000L
-        const val DEFAULT_FILE_BLOB_BYTES = 1024 * 1024
-        const val DEFAULT_RAW_BLOCK_BYTES = 256 * 1024
+        public const val DEFAULT_FILE_BLOB_BYTES: Int = 1024 * 1024
+        public const val DEFAULT_RAW_BLOCK_BYTES: Int = 256 * 1024
 
-        fun open(
+        public fun open(
             path: Path,
             fileBlobBytes: Int = DEFAULT_FILE_BLOB_BYTES,
             rawBlockBytes: Int = DEFAULT_RAW_BLOCK_BYTES,

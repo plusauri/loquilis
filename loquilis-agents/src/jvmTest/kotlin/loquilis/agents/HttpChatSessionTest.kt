@@ -115,8 +115,8 @@ class HttpChatSessionTest {
             exchange.sendResponseHeaders(200, -1)
             exchange.close()
         }
-        unloadModel(url, "gemma3:4b")
-        unloadModel("http://127.0.0.1:9", "gemma3:4b")
+        Ollama.unload(url, "gemma3:4b")
+        Ollama.unload("http://127.0.0.1:9", "gemma3:4b")
 
         assertEquals(listOf("""{"model":"gemma3:4b","keep_alive":0}"""), asked.toList())
     }
@@ -154,15 +154,15 @@ class HttpChatSessionTest {
     }
 
     @Test fun cloudTagsAndLoopbackAddressesAreRecognized() {
-        assertTrue(isCloudModel("gpt-oss:120b-cloud"))
-        assertTrue(isCloudModel("glm-4.6:cloud"))
-        assertFalse(isCloudModel("gemma4:e2b"))
-        assertFalse(isCloudModel("cloudy-model:latest"))
-        assertTrue(isLoopback("http://localhost:11434"))
-        assertTrue(isLoopback("http://127.0.0.1:11434"))
-        assertTrue(isLoopback("http://[::1]:11434"))
-        assertFalse(isLoopback("http://192.168.1.20:11434"))
-        assertFalse(isLoopback("https://api.example.com"))
+        assertTrue(Ollama.isCloudModel("gpt-oss:120b-cloud"))
+        assertTrue(Ollama.isCloudModel("glm-4.6:cloud"))
+        assertFalse(Ollama.isCloudModel("gemma4:e2b"))
+        assertFalse(Ollama.isCloudModel("cloudy-model:latest"))
+        assertTrue(Ollama.isLoopback("http://localhost:11434"))
+        assertTrue(Ollama.isLoopback("http://127.0.0.1:11434"))
+        assertTrue(Ollama.isLoopback("http://[::1]:11434"))
+        assertFalse(Ollama.isLoopback("http://192.168.1.20:11434"))
+        assertFalse(Ollama.isLoopback("https://api.example.com"))
     }
 
     @Test fun nothingListeningFailsTheTurnAndSaysWhy() {

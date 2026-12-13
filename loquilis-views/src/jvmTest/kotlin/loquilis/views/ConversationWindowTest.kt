@@ -31,7 +31,7 @@ class ConversationWindowTest {
 
     private fun ComposeUiTest.open(store: Store = Fixture.store, id: String = Fixture.conversationId, dark: Boolean = false): ConversationState {
         val state = ConversationState(store, id)
-        setContent { ReviewTheme(dark) { ConversationWindow(state) } }
+        setContent { ConsoleTheme(dark) { ConversationWindow(state) } }
         waitForIdle()
         return state
     }

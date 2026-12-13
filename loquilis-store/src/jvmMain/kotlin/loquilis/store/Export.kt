@@ -17,7 +17,7 @@ import loquilis.model.Visibility
 import okio.ByteString.Companion.toByteString
 
 /** The export format's version, [ExportManifest.schema]. */
-const val EXPORT_SCHEMA = 1
+public const val EXPORT_SCHEMA: Int = 1
 
 private val moshi = Moshi.Builder().add(WireJsonAdapterFactory()).build()
 private val manifestJson = moshi.adapter(ExportManifest::class.java)
@@ -29,7 +29,7 @@ private val entryJson = moshi.adapter(Entry::class.java)
  * entry's [loquilis.model.RawRange] still points at its own line. Entries that followed a dropped
  * entry take its parent.
  */
-fun exportConversation(store: Store, conversationId: String, folder: Path, exportedAt: Instant, includePrivate: Boolean = false) {
+public fun exportConversation(store: Store, conversationId: String, folder: Path, exportedAt: Instant, includePrivate: Boolean = false) {
     val conversation = requireNotNull(store.conversation(conversationId)) { "no conversation $conversationId" }
     Files.createDirectories(folder.resolve("blobs"))
 
@@ -76,7 +76,7 @@ fun exportConversation(store: Store, conversationId: String, folder: Path, expor
 }
 
 /** Reads an export folder into [store], which must not already hold that conversation. Returns its id. */
-fun importConversation(store: Store, folder: Path): String {
+public fun importConversation(store: Store, folder: Path): String {
     val manifest = requireNotNull(manifestJson.fromJson(Files.readString(folder.resolve("manifest.json")))) { "empty manifest" }
     require(manifest.schema <= EXPORT_SCHEMA) { "this export is schema ${manifest.schema}, newer than $EXPORT_SCHEMA" }
     val conversation = requireNotNull(manifest.conversation) { "the manifest names no conversation" }

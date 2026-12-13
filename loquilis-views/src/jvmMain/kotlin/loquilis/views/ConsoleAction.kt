@@ -9,7 +9,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 
 /** What a console can be told to do, by name, so a key, a button or a menu can all ask for the same thing. */
-enum class ConsoleAction(val label: String) {
+public enum class ConsoleAction(public val label: String) {
     NewConversation("New conversation"),
     RenameConversation("Rename conversation"),
     DeleteConversation("Delete conversation"),
@@ -22,7 +22,7 @@ enum class ConsoleAction(val label: String) {
  * so one table gives Command-N on a Mac and Ctrl-N on Windows and Linux. [control] is the Control key on a Mac
  * only, where it is a key of its own.
  */
-data class KeyChord(
+public data class KeyChord(
     val key: Key,
     val command: Boolean = false,
     val shift: Boolean = false,
@@ -31,10 +31,10 @@ data class KeyChord(
 )
 
 /** Which keys ask for which actions. A console passes its own table to change them. */
-typealias KeyBindings = Map<KeyChord, ConsoleAction>
+public typealias KeyBindings = Map<KeyChord, ConsoleAction>
 
 /** Shift is held because Command-Delete already clears a line in the box you write in. */
-val DefaultKeys: KeyBindings = mapOf(
+public val DefaultKeys: KeyBindings = mapOf(
     KeyChord(Key.N, command = true) to ConsoleAction.NewConversation,
     KeyChord(Key.Backspace, command = true, shift = true) to ConsoleAction.DeleteConversation,
 )

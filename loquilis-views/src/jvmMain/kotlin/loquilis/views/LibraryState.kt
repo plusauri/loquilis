@@ -1,6 +1,7 @@
 package loquilis.views
 
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,8 +26,8 @@ import loquilis.store.joinedNetworks
  * A library in a window: its conversations, the one showing, and the chats running. A chat keeps
  * recording when another conversation is showing.
  */
-class LibraryState(
-    val store: Store,
+public class LibraryState(
+    public val store: Store,
     private val agents: Map<String, Agent>,
     first: String? = null,
     private val now: () -> Instant = { java.time.Instant.now() },
@@ -41,91 +42,92 @@ class LibraryState(
     private val memoryGb: () -> Double = OllamaSetup::installedMemoryGb,
     private val freeDiskGb: () -> Double = OllamaSetup::freeDiskGb,
 ) {
-    constructor(store: Store, agent: Agent, first: String? = null, now: () -> Instant = { java.time.Instant.now() }) :
+    /** One agent, under the name `claude`: a shorthand for tests, which a console never needs. */
+    internal constructor(store: Store, agent: Agent, first: String? = null, now: () -> Instant = { java.time.Instant.now() }) :
         this(store, mapOf(DEFAULT_AGENT to agent), first, now)
 
     /** Offline only: nothing is sent while this computer is on a network, nor anywhere but this computer. */
-    var settings by mutableStateOf(settings)
+    public var settings: ConsoleSettings by mutableStateOf(settings)
         private set
 
-    fun change(changed: ConsoleSettings) {
+    public fun change(changed: ConsoleSettings) {
         settings = changed
         onSettings(changed)
     }
 
     /** Whether the settings card is showing. */
-    var showingSettings by mutableStateOf(false)
+    public var showingSettings: Boolean by mutableStateOf(false)
 
-    val offlineOnly: Boolean get() = settings.offlineOnly
+    public val offlineOnly: Boolean get() = settings.offlineOnly
 
-    fun changeOfflineOnly(on: Boolean) = change(settings.copy(offlineOnly = on))
+    public fun changeOfflineOnly(on: Boolean): Unit = change(settings.copy(offlineOnly = on))
 
     /** The conversation list down the left. Its fold and width are kept with the settings. */
-    val listPanel = PanelState(settings.listShown, settings.listWidth.dp, LIST_MIN, LIST_MAX) {
+    public val listPanel: PanelState = PanelState(settings.listShown, settings.listWidth.dp, LIST_MIN, LIST_MAX) {
         change(this.settings.copy(listShown = it.shown, listWidth = it.width.value.roundToInt()))
     }
 
     /** The inspector down the right. Its fold and width are kept with the settings. */
-    val inspectorPanel = PanelState(settings.inspectorShown, settings.inspectorWidth.dp, INSPECTOR_MIN, INSPECTOR_MAX) {
+    public val inspectorPanel: PanelState = PanelState(settings.inspectorShown, settings.inspectorWidth.dp, INSPECTOR_MIN, INSPECTOR_MAX) {
         change(this.settings.copy(inspectorShown = it.shown, inspectorWidth = it.width.value.roundToInt()))
     }
 
     /** The agent chosen in the new-conversation card while it shows, or null when it does not. */
-    var choosingAgent by mutableStateOf<String?>(null)
+    public var choosingAgent: String? by mutableStateOf<String?>(null)
 
     /** What is typed in the new-conversation card's Name box. Blank lets the first message name it. */
-    var newName by mutableStateOf("")
+    public var newName: String by mutableStateOf("")
 
     /** The name given at Create, held until the host has chosen a folder and [newConversation] runs. */
     private var namedAtCreate = ""
 
     /** Opens the new-conversation card, blank, on the agent of the latest conversation, or the first. */
-    fun startChoosing() {
+    public fun startChoosing() {
         val names = agentNames
         newName = ""
         choosingAgent = conversations.firstNotNullOfOrNull { c -> c.agent?.cli?.takeIf { it in names } } ?: names.first()
     }
 
     /** From a setup dialog back to the new-conversation card, on [agent] and with the name typed before. */
-    fun backToChoosing(agent: String) {
+    public fun backToChoosing(agent: String) {
         setup = null
         newName = namedAtCreate
         choosingAgent = agent
     }
 
     /** Closes the card and keeps its name for the conversation about to start. Returns the agent chosen. */
-    fun chosen(agent: String): String {
+    public fun chosen(agent: String): String {
         namedAtCreate = newName.trim()
         choosingAgent = null
         return agent
     }
 
     /** What [agent] says it is, for choosing between agents. */
-    fun describe(agent: String): String = agents[agent]?.description.orEmpty()
+    public fun describe(agent: String): String = agents[agent]?.description.orEmpty()
 
     /** Where a new conversation with [agent] would send what is written in it. */
-    fun agentDataGoes(agent: String): DataGoes = agents[agent]?.dataGoes(null) ?: DataGoes.Unknown
+    public fun agentDataGoes(agent: String): DataGoes = agents[agent]?.dataGoes(null) ?: DataGoes.Unknown
 
     /** Every agent this console can start, shown in the list or not. */
-    val allAgentNames: List<String> get() = agents.keys.toList()
+    public val allAgentNames: List<String> get() = agents.keys.toList()
 
     /** Shows or hides [agent]'s new-conversation link. The last one shown stays, so a conversation can always start. */
-    fun showAgent(agent: String, shown: Boolean) {
+    public fun showAgent(agent: String, shown: Boolean) {
         val hidden = if (shown) settings.hiddenAgents - agent else settings.hiddenAgents + agent
         if (agents.keys.all { it in hidden }) return
         change(settings.copy(hiddenAgents = hidden))
     }
 
     /** The networks joined when last looked, for showing. A send looks again. */
-    var joined by mutableStateOf<List<String>>(emptyList())
+    public var joined: List<String> by mutableStateOf<List<String>>(emptyList())
         private set
 
-    suspend fun lookAtNetworks() {
+    public suspend fun lookAtNetworks() {
         joined = withContext(Dispatchers.IO) { networks() }
     }
 
     /** Why a message in [conversationId] cannot be sent now, or null when it can. */
-    fun refusal(conversationId: String): String? =
+    public fun refusal(conversationId: String): String? =
         missingAgent(conversationId)?.let { "This conversation was with $it, which this console does not offer, so it cannot go on here." }
             ?: if (!offlineOnly) null else OfflineOnly.refusal(dataGoes(conversationId), networks().also { joined = it })
 
@@ -137,26 +139,26 @@ class LibraryState(
         store.conversation(conversationId)?.agent?.cli?.takeIf { it.isNotEmpty() && it !in agents }
 
     /** The agents a new conversation can start with, by their command-line tool's name. */
-    val agentNames: List<String> get() = agents.keys.filter { it !in settings.hiddenAgents }.ifEmpty { agents.keys.toList() }
+    public val agentNames: List<String> get() = agents.keys.filter { it !in settings.hiddenAgents }.ifEmpty { agents.keys.toList() }
 
     /** Whether a new conversation with [agent] needs a folder to work on. */
-    fun needsFolder(agent: String): Boolean = agents[agent]?.needsFolder ?: true
+    public fun needsFolder(agent: String): Boolean = agents[agent]?.needsFolder ?: true
 
-    var conversations by mutableStateOf(store.conversations(LISTED))
+    public var conversations: List<Conversation> by mutableStateOf(store.conversations(LISTED))
         private set
-    var current by mutableStateOf(first?.let { ConversationState(store, it) })
+    public var current: ConversationState? by mutableStateOf(first?.let { ConversationState(store, it) })
         private set
 
     private val chats = HashMap<String, LiveChat>()
 
     /** The setup showing, for an agent that is not ready to start. */
-    var setup by mutableStateOf<SetupState?>(null)
+    public var setup: SetupState? by mutableStateOf<SetupState?>(null)
 
     /**
      * Whether [agent] can start a conversation now. One with a setup always shows it, which is also where
      * its model is chosen, and says no.
      */
-    suspend fun prepare(agent: String): Boolean {
+    public suspend fun prepare(agent: String): Boolean {
         val needed = setups[agent] ?: return true
         val shown = SetupState(agent, needed, memoryGb = memoryGb(), freeDiskGb = freeDiskGb, lastUsed = lastModel(agent), offlineOnly = offlineOnly, toolsOnly = agents[agent]?.modelNeedsTools == true)
         setup = shown
@@ -170,23 +172,23 @@ class LibraryState(
         .firstNotNullOfOrNull { it.modelInUse }
 
     /** Counts asks for a new conversation that came by action rather than by the button, for the window to answer. */
-    var newConversationAsked by mutableStateOf(0)
+    public var newConversationAsked: Int by mutableStateOf(0)
         private set
 
     /** The conversation being renamed while the rename dialog shows, or null when it does not. */
-    var renaming by mutableStateOf<Conversation?>(null)
+    public var renaming: Conversation? by mutableStateOf<Conversation?>(null)
         private set
 
     /** What is typed in the rename dialog. */
-    var newTitle by mutableStateOf("")
+    public var newTitle: String by mutableStateOf("")
 
     /** Opens the rename dialog on [conversation], with its name as it reads now. */
-    fun startRenaming(conversation: Conversation) {
+    public fun startRenaming(conversation: Conversation) {
         newTitle = conversation.title
         renaming = conversation
     }
 
-    fun cancelRename() {
+    public fun cancelRename() {
         renaming = null
     }
 
@@ -194,7 +196,7 @@ class LibraryState(
      * Names the conversation being renamed [newTitle]. A blank name changes nothing: the first message has already
      * named it, so there is nothing left to fall back to.
      */
-    suspend fun rename() {
+    public suspend fun rename() {
         val conversation = renaming ?: return
         val title = newTitle.trim()
         renaming = null
@@ -209,15 +211,15 @@ class LibraryState(
     }
 
     /** The conversation waiting on the user to confirm its deletion. */
-    var deleting by mutableStateOf<Conversation?>(null)
+    public var deleting: Conversation? by mutableStateOf<Conversation?>(null)
 
     /** What is typed and not sent, by conversation. */
-    val drafts = mutableStateMapOf<String, String>()
+    public val drafts: SnapshotStateMap<String, String> = mutableStateMapOf<String, String>()
 
     /** The id of the conversation showing, which a search hit can change. */
-    val currentId: String? get() = current?.pager?.conversationId
+    public val currentId: String? get() = current?.pager?.conversationId
 
-    fun chat(conversationId: String): LiveChat =
+    public fun chat(conversationId: String): LiveChat =
         synchronized(chats) { chats.getOrPut(conversationId) { LiveChat(store, conversationId, agentOf(conversationId), now) } }
 
     /**
@@ -228,21 +230,21 @@ class LibraryState(
         agents[store.conversation(conversationId)?.agent?.cli] ?: agents.values.first()
 
     /** Where what is written in [conversationId] goes, as its agent can tell from what it uses. */
-    fun dataGoes(conversationId: String): DataGoes =
+    public fun dataGoes(conversationId: String): DataGoes =
         if (missingAgent(conversationId) != null) DataGoes.Unknown
         else agentOf(conversationId).dataGoes(store.conversation(conversationId))
 
     /** What [conversationId] says beside where its data goes: the model, once one is known. */
-    fun goesLine(conversationId: String): String =
+    public fun goesLine(conversationId: String): String =
         listOfNotNull(dataGoes(conversationId).words, store.conversation(conversationId)?.modelInUse).joinToString(" · ")
 
-    fun select(conversationId: String) {
+    public fun select(conversationId: String) {
         val showing = current
         if (showing == null) current = ConversationState(store, conversationId).also { it.following = true } else showing.open(conversationId)
     }
 
     /** Starts a conversation for [agent] to work on in [workspace], and shows it. */
-    fun newConversation(workspace: Path, agent: String = agentNames.first(), model: String = "") {
+    public fun newConversation(workspace: Path, agent: String = agentNames.first(), model: String = "") {
         val title = namedAtCreate.also { namedAtCreate = "" }
         val conversation = store.newConversation(workspace, now(), cli = agent, model = model, title = title)
         refreshList()
@@ -250,7 +252,7 @@ class LibraryState(
     }
 
     /** Does what [action] names. Whatever asks, a key or a button, comes through here. */
-    fun perform(action: ConsoleAction) {
+    public fun perform(action: ConsoleAction) {
         when (action) {
             ConsoleAction.DeleteConversation -> deleting = conversations.firstOrNull { it.id == currentId }
             ConsoleAction.RenameConversation -> conversations.firstOrNull { it.id == currentId }?.let(::startRenaming)
@@ -262,7 +264,7 @@ class LibraryState(
     }
 
     /** Ends the agent and removes the conversation from this library. What the agent keeps itself stays. */
-    suspend fun confirmDelete() {
+    public suspend fun confirmDelete() {
         val conversation = deleting ?: return
         val id = conversation.id
         deleting = null
@@ -280,7 +282,7 @@ class LibraryState(
     }
 
     /** Sends [text] in the conversation showing, or says why it cannot go. */
-    fun send(text: String): String? {
+    public fun send(text: String): String? {
         val showing = current ?: return null
         refusal(showing.pager.conversationId)?.let { return it }
         showing.following = true
@@ -289,12 +291,12 @@ class LibraryState(
         return null
     }
 
-    fun refreshList() {
+    public fun refreshList() {
         conversations = store.conversations(LISTED)
     }
 
     /** Stops every agent and waits for what they produced to reach the disk. */
-    fun close() {
+    public fun close() {
         synchronized(chats) { chats.values.toList() }.forEach(LiveChat::stop)
         agents.values.forEach(Agent::close)
     }

@@ -74,7 +74,7 @@ class SetupPanelTest {
             memoryGb = { 16.0 },
             freeDiskGb = { 500.0 },
         )
-        setContent { ReviewTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
         waitForIdle()
         return state
     }
@@ -167,7 +167,7 @@ class SetupPanelTest {
             exchange.responseBody.use { it.write(bytes) }
         }
         val state = LibraryState(store, mapOf("opencode" to OpenCodeAgent(ollamaUrl = url)), setups = mapOf("opencode" to OllamaSetup(url, emptyList())))
-        setContent { ReviewTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
         startConversation()
         showing("only models that can use them are listed")
         showing("Gemma 4, small")

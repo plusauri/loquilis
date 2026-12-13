@@ -57,7 +57,7 @@ class LibraryWindowTest {
 
     private fun ComposeUiTest.open(agent: Agent): LibraryState {
         val state = LibraryState(store, agent)
-        setContent { ReviewTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
         waitForIdle()
         return state
     }
@@ -412,7 +412,7 @@ class LibraryWindowTest {
             override fun dataGoes(conversation: Conversation?) = DataGoes.StaysHere
         }
         val state = LibraryState(store, mapOf("claude" to local), settings = ConsoleSettings(offlineOnly = true), networks = { networks })
-        setContent { ReviewTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
         startConversation()
         waitForIdle()
         showing("On a network (en0). Nothing is sent until it is off.")
@@ -435,7 +435,7 @@ class LibraryWindowTest {
     @Test fun aConversationWithAnAgentThisConsoleDoesNotOfferIsNeverSentElsewhere() = runDesktopComposeUiTest(1100, 700) {
         val held = store.newConversation(dir, java.time.Instant.now(), cli = "local", model = "m", title = "Kept on this computer")
         val state = LibraryState(store, mapOf("claude" to answers), first = held.id, networks = { emptyList() })
-        setContent { ReviewTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
         waitForIdle()
         assertEquals(DataGoes.Unknown, state.dataGoes(held.id), "no claim about where it would go")
         write("Tell me about plovers")
@@ -449,7 +449,7 @@ class LibraryWindowTest {
     @Test fun offlineOnlyNeverSendsToACompanyAndIsKept() = runDesktopComposeUiTest(1100, 700) {
         val kept = mutableListOf<ConsoleSettings>()
         val state = LibraryState(store, mapOf("claude" to answers), onSettings = { kept += it }, networks = { emptyList() })
-        setContent { ReviewTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
         onNodeWithText("Offline only").performClick()
         startConversation()
         waitForIdle()

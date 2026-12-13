@@ -32,7 +32,7 @@ fun parserFor(store: Store, newId: () -> String = orderedIds(), conversationId: 
 
 /** The public take every parser test also reads. */
 object Take {
-    private fun open(name: String) = checkNotNull(Take::class.java.getResourceAsStream("/fixtures/claude-take/$name")) { name }
+    private fun open(name: String) = checkNotNull(Take::class.java.getResourceAsStream("/claude-take/$name")) { name }
 
     val lines: List<String> by lazy { GZIPInputStream(open("raw.jsonl.gz")).bufferedReader().readLines() }
 

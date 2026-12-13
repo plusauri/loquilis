@@ -37,7 +37,7 @@ private const val SHOWN_CHARS = 60_000
 
 /** The selected entry as the model holds it, next to the agent's lines it came from. */
 @Composable
-fun Inspector(state: ConversationState, modifier: Modifier) {
+public fun Inspector(state: ConversationState, modifier: Modifier) {
     val palette = LocalPalette.current
     val id = state.selectedId
     val seen by produceState<Inspection?>(null, id, state.pager) {

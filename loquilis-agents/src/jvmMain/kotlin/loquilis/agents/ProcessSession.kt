@@ -15,55 +15,60 @@ import loquilis.model.Interrupt
 import loquilis.model.PermissionDecision
 
 /** What a running session produces, in the order it must be stored. */
-sealed interface SessionEvent {
+public sealed interface SessionEvent {
     /** One line exactly as the agent wrote it. It always comes before what was parsed from it. */
-    data class Raw(val seq: Long, val line: String, val receivedAt: Instant) : SessionEvent
+    public data class Raw(val seq: Long, val line: String, val receivedAt: Instant) : SessionEvent
 
-    data class Parsed(val output: ParseOutput) : SessionEvent
+    public data class Parsed(val output: ParseOutput) : SessionEvent
 
     /**
      * The agent's process ended. [exitCode] is 0 for a clean exit, and [unsent] holds messages that
      * were still waiting for their turn. Nothing follows this.
      */
-    data class Ended(val exitCode: Int, val errorTail: String, val unsent: List<String> = emptyList()) : SessionEvent
+    public data class Ended(val exitCode: Int, val errorTail: String, val unsent: List<String> = emptyList()) : SessionEvent
 }
 
 /** A conversation with a running agent. */
-interface AgentSession : AutoCloseable {
-    val events: Flow<SessionEvent>
+public interface AgentSession : AutoCloseable {
+    public val events: Flow<SessionEvent>
 
     /**
      * Sends a message. If the agent is mid-turn, the message waits and goes when the turn ends, so a
      * turn's entries are never interleaved with the next one's.
      */
-    fun send(text: String)
+    public fun send(text: String)
 
     /** Answers what the agent asked. The answer is recorded as a command. */
-    fun answer(ask: PermissionAsk, decision: Decision)
+    public fun answer(ask: PermissionAsk, decision: Decision)
 
     /** Stops the running turn. The agent stays up, and the turn still ends with its usual result. */
-    fun interrupt()
+    public fun interrupt()
 
     /** Ends the session now, mid-turn if need be. It still reports [SessionEvent.Ended]. */
-    fun stop()
+    public fun stop()
 }
 
 /** What a [SessionProtocol] made of a line from the agent. [reply] goes straight back. */
-class Heard(val opened: Boolean = false, val refused: String? = null, val reply: String? = null)
+public class Heard(public val opened: Boolean = false, public val refused: String? = null, public val reply: String? = null)
 
-/** How one agent's process is spoken to. The lines it returns go to the agent's stdin as they are. */
-interface SessionProtocol {
+/**
+ * How one agent's process is spoken to. The lines it returns go to the agent's stdin as they are.
+ *
+ * This, [Heard] and [ProcessSession] are the seam for adding an agent that runs as a process: write a
+ * protocol for its stdin and an [AgentParser] for its stdout, and hand both to a [ProcessSession].
+ */
+public interface SessionProtocol {
     /** What to send when the process starts. Messages wait until [heard] says the agent is open. */
-    val opening: List<String> get() = emptyList()
+    public val opening: List<String> get() = emptyList()
 
-    fun heard(line: String): Heard = Heard()
+    public fun heard(line: String): Heard = Heard()
 
-    fun message(text: String): String
+    public fun message(text: String): String
 
-    fun interrupting(): List<String>
+    public fun interrupting(): List<String>
 
     /** The user answered [requestId]. */
-    fun answered(requestId: String) {}
+    public fun answered(requestId: String) {}
 }
 
 /**
@@ -73,7 +78,7 @@ interface SessionProtocol {
  *
  * [firstRawSeq] numbers the raw lines after the ones a stored conversation already has.
  */
-class ProcessSession(
+public class ProcessSession(
     private val parser: AgentParser,
     private val protocol: SessionProtocol,
     commandLine: List<String>,

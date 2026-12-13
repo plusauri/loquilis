@@ -45,7 +45,7 @@ fun idsInOrder(): () -> String { var n = 0; return { "e" + (++n).toString().padS
 val EPOCH: Instant = Instant.ofEpochSecond(1_793_000_000)
 
 object Fixture {
-    private fun resource(name: String) = checkNotNull(Fixture::class.java.getResourceAsStream("/fixtures/claude-take/$name")) { name }
+    private fun resource(name: String) = checkNotNull(Fixture::class.java.getResourceAsStream("/claude-take/$name")) { name }
 
     val rawLines: List<String> by lazy { GZIPInputStream(resource("raw.jsonl.gz")).bufferedReader().readLines() }
     val record: JsonObject by lazy { Json.parseToJsonElement(resource("conversation.json").bufferedReader().readText()).jsonObject }

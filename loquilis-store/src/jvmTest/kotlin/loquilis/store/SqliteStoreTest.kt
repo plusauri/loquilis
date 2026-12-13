@@ -461,7 +461,7 @@ class SqliteStoreTest {
         val path = dir.resolve("import.sqlite")
         recorded(dir.resolve("lines.sqlite")).use { lines ->
             SqliteStore.open(path).use { store ->
-                fun open(name: String) = checkNotNull(javaClass.getResourceAsStream("/fixtures/claude-take/$name")) { name }
+                fun open(name: String) = checkNotNull(javaClass.getResourceAsStream("/claude-take/$name")) { name }
                 val id = recordTake(store, open("conversation.json"), open("raw.jsonl.gz"))
                 val imported = store.conversation(id)!!
                 val direct = lines.conversation(CONVERSATION)!!

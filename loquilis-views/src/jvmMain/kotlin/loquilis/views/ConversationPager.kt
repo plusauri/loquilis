@@ -18,10 +18,10 @@ private const val SUMMARY_PAGE = 256
 private const val LARGEST_SHOWN_BLOB = 8L * 1024 * 1024
 
 /** One turn read from the store, laid out for every view. */
-class LoadedTurn(val ordinal: Int, val entries: List<Entry>, private val texts: Map<String, String>) {
-    val messages: List<MessageRow> = messagesOf(entries, firstTurn = (ordinal - 1).coerceAtLeast(0))
-    val tree: List<TreeRow> = treeOf(entries)
-    val treeParents: Set<String> = treeParents(tree)
+public class LoadedTurn(public val ordinal: Int, public val entries: List<Entry>, private val texts: Map<String, String>) {
+    internal val messages: List<MessageRow> = messagesOf(entries, firstTurn = (ordinal - 1).coerceAtLeast(0))
+    internal val tree: List<TreeRow> = treeOf(entries)
+    internal val treeParents: Set<String> = treeParents(tree)
 
     private val resultsByCall: Map<String, Entry> =
         entries.mapNotNull { e -> e.body?.tool_result?.let { it.call_id to e } }.toMap()
@@ -33,22 +33,22 @@ class LoadedTurn(val ordinal: Int, val entries: List<Entry>, private val texts: 
         .associate { it.entry.id to markdownBlocks(texts[it.entry.id].orEmpty()) }
 
     /** A reply laid out, read here so a turn is ready before it reaches the screen. */
-    fun reply(entry: Entry): List<MarkdownBlock> = replies[entry.id].orEmpty()
+    internal fun reply(entry: Entry): List<MarkdownBlock> = replies[entry.id].orEmpty()
 
     /** The whole text of a message or reply on this turn. */
-    fun text(entry: Entry): String = texts[entry.id].orEmpty()
+    public fun text(entry: Entry): String = texts[entry.id].orEmpty()
 
-    fun resultOf(entry: Entry): Entry? = entry.body?.tool_call?.let { resultsByCall[it.call_id] }
+    public fun resultOf(entry: Entry): Entry? = entry.body?.tool_call?.let { resultsByCall[it.call_id] }
 
     /** Whether the user said no to this call, or this is the result of one they said no to. */
-    fun isDenied(entry: Entry): Boolean = (entry.body?.tool_call?.call_id ?: entry.body?.tool_result?.call_id) in denied
+    public fun isDenied(entry: Entry): Boolean = (entry.body?.tool_call?.call_id ?: entry.body?.tool_result?.call_id) in denied
 }
 
 /** One part of an entry the inspector shows. */
-class Section(val label: String, val content: Content?, val text: String)
+public class Section(public val label: String, public val content: Content?, public val text: String)
 
 /** Everything the inspector shows for one entry. */
-class Inspection(val entry: Entry, val parent: Entry?, val sections: List<Section>, val raw: List<String>)
+public class Inspection(public val entry: Entry, public val parent: Entry?, public val sections: List<Section>, public val raw: List<String>)
 
 /**
  * One conversation as the views read it: a small header, then turns on demand. Summaries come in pages,
@@ -58,11 +58,11 @@ class Inspection(val entry: Entry, val parent: Entry?, val sections: List<Sectio
  * Turns are numbered by ordinal, as the store numbers them. Entries before the first user message, if
  * any, are ordinal 0, which has no summary.
  */
-class ConversationPager(private val store: Store, val conversationId: String) {
-    val conversation: Conversation = checkNotNull(store.conversation(conversationId)) { "no conversation $conversationId" }
-    val turnCount: Int = store.turnCount(conversationId, conversation.main_branch_id)
-    val entryCount: Long = store.lastSeq(conversationId)
-    val rawCount: Long = store.rawCount(conversationId)
+public class ConversationPager(private val store: Store, public val conversationId: String) {
+    public val conversation: Conversation = checkNotNull(store.conversation(conversationId)) { "no conversation $conversationId" }
+    public val turnCount: Int = store.turnCount(conversationId, conversation.main_branch_id)
+    public val entryCount: Long = store.lastSeq(conversationId)
+    public val rawCount: Long = store.rawCount(conversationId)
 
     private val summaries = object : LinkedHashMap<Int, List<TurnSummary>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Int, List<TurnSummary>>) = size > 16
@@ -72,27 +72,27 @@ class ConversationPager(private val store: Store, val conversationId: String) {
     }
 
     /** The turn before which entries have no user message: 1 when the first turn opens the conversation. */
-    val firstOrdinal: Int = when {
+    public val firstOrdinal: Int = when {
         turnCount > 0 -> if (summary(1)!!.first_seq > 1) 0 else 1
         entryCount > 0 -> 0
         else -> 1
     }
-    val lastOrdinal: Int = turnCount
-    val heldTurns: Int get() = synchronized(turns) { turns.size }
+    public val lastOrdinal: Int = turnCount
+    public val heldTurns: Int get() = synchronized(turns) { turns.size }
 
     /**
      * The same conversation as it stands now, for a view of one that is growing. Call off the main
      * thread. Turns before the last are finished, so their decoded rows carry over, and the newest
      * turn is read here so it never shows half drawn.
      */
-    fun refreshed(): ConversationPager {
+    public fun refreshed(): ConversationPager {
         val next = ConversationPager(store, conversationId)
         synchronized(turns) { next.turns.putAll(turns.filterKeys { it < lastOrdinal }) }
         if (next.entryCount > 0) next.load(next.lastOrdinal)
         return next
     }
 
-    fun summary(ordinal: Int): TurnSummary? {
+    public fun summary(ordinal: Int): TurnSummary? {
         if (ordinal !in 1..turnCount) return null
         val page = (ordinal - 1) / SUMMARY_PAGE
         val held = synchronized(summaries) { summaries[page] } ?: store
@@ -102,10 +102,10 @@ class ConversationPager(private val store: Store, val conversationId: String) {
     }
 
     /** The turn if it is already held. Never touches the disk, so it is safe while composing. */
-    fun cached(ordinal: Int): LoadedTurn? = synchronized(turns) { turns[ordinal] }
+    public fun cached(ordinal: Int): LoadedTurn? = synchronized(turns) { turns[ordinal] }
 
     /** The turn, read from the disk if needed. */
-    fun load(ordinal: Int): LoadedTurn {
+    public fun load(ordinal: Int): LoadedTurn {
         cached(ordinal)?.let { return it }
         val seqs = when {
             ordinal > 0 -> summary(ordinal)!!.let { it.first_seq..it.last_seq }
@@ -127,12 +127,12 @@ class ConversationPager(private val store: Store, val conversationId: String) {
         return if (content.isStored && size > LARGEST_SHOWN_BLOB) "[${bytes(size)}: too large to show here]" else store.text(content)
     }
 
-    fun turnOf(seq: Long): Int = store.turnOf(conversationId, conversation.main_branch_id, seq)
+    public fun turnOf(seq: Long): Int = store.turnOf(conversationId, conversation.main_branch_id, seq)
 
     /** Where the entry [id] sits, if it is in this conversation. */
-    fun turnOf(id: String): Int? = store.entry(id)?.takeIf { it.conversation_id == conversationId }?.let { turnOf(it.seq) }
+    public fun turnOf(id: String): Int? = store.entry(id)?.takeIf { it.conversation_id == conversationId }?.let { turnOf(it.seq) }
 
-    fun inspect(id: String): Inspection? {
+    public fun inspect(id: String): Inspection? {
         val entry = store.entry(id) ?: return null
         val result = load(turnOf(entry.seq)).resultOf(entry)
         val call = result?.body?.tool_result

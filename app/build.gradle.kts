@@ -32,8 +32,8 @@ kotlin {
 
     sourceSets {
         jvmMain {
-            // The window opens the same recorded take the parser is tested on, with no second copy.
-            resources.srcDir("../loquilis-agents/src/jvmTest/resources")
+            // The window opens the same recorded take the tests use (sample/, CC BY 4.0), with no second copy.
+            resources.srcDir("../sample")
             resources.srcDir(buildInfo)
 
             dependencies {

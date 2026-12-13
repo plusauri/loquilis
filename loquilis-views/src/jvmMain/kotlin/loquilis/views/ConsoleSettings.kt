@@ -7,7 +7,7 @@ package loquilis.views
  * [keepModelMinutes] is how long a local runner keeps a model in memory after it answers. The two side panels,
  * the conversation list and the inspector, keep whether they show and how wide they are (in dp).
  */
-data class ConsoleSettings(
+public data class ConsoleSettings(
     val offlineOnly: Boolean = false,
     val hiddenAgents: Set<String> = emptySet(),
     val keepModelMinutes: Int = 2,
@@ -16,10 +16,10 @@ data class ConsoleSettings(
     val inspectorShown: Boolean = true,
     val inspectorWidth: Int = INSPECTOR_WIDTH,
 ) {
-    companion object {
+    public companion object {
         /** The choices offered for [keepModelMinutes]: freed at once is not one, since every reply would load it again. */
-        val KEEP_MINUTES = listOf(1, 2, 5)
-        const val LIST_WIDTH = 260
-        const val INSPECTOR_WIDTH = 420
+        public val KEEP_MINUTES: List<Int> = listOf(1, 2, 5)
+        public const val LIST_WIDTH: Int = 260
+        public const val INSPECTOR_WIDTH: Int = 420
     }
 }

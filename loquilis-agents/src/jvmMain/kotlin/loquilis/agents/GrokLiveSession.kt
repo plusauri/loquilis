@@ -17,7 +17,7 @@ import kotlinx.serialization.json.put
  * Grok asks here even for someone whose own settings approve everything. [command] is the program and
  * any fixed arguments, so a test can stand a script in for `grok`.
  */
-class GrokLiveSession(
+public class GrokLiveSession(
     parser: AgentParser,
     workingDir: File,
     model: String? = null,

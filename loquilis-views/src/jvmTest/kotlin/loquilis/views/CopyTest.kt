@@ -73,7 +73,7 @@ class CopyTest {
 
     private fun ComposeUiTest.open(clipboard: FakeClipboard): ConversationState {
         val state = ConversationState(store, Fixture.conversationId)
-        setContent { CompositionLocalProvider(LocalClipboard provides clipboard, LocalClipboardManager provides clipboard.manager) { ReviewTheme { ConversationWindow(state) } } }
+        setContent { CompositionLocalProvider(LocalClipboard provides clipboard, LocalClipboardManager provides clipboard.manager) { ConsoleTheme { ConversationWindow(state) } } }
         waitForIdle()
         return state
     }

@@ -18,7 +18,7 @@ class LibraryTest {
     @TempDir
     lateinit var dir: Path
 
-    private fun fixture(name: String) = checkNotNull(javaClass.getResourceAsStream("/fixtures/claude-take/$name")) { name }
+    private fun fixture(name: String) = checkNotNull(javaClass.getResourceAsStream("/claude-take/$name")) { name }
 
     @Test
     fun withNoSourceTheBundledTakeOpensFromAScratchLibraryThatCloseRemoves() {
@@ -79,17 +79,9 @@ class LibraryTest {
     }
 
     @Test
-    fun theDefaultLibraryLivesInEachSystemsAppData() {
-        val home = Path.of("/home/someone")
-        assertEquals(home.resolve("Library/Application Support/plusauri/loquilis/library.sqlite"), defaultLibraryPath(home, "Mac OS X", null))
-        assertEquals(home.resolve(".local/share/plusauri/loquilis/library.sqlite"), defaultLibraryPath(home, "Linux", null))
-        assertEquals(Path.of("/data/plusauri/loquilis/library.sqlite"), defaultLibraryPath(home, "Windows 11", "/data"))
-    }
-
-    @Test
     fun aTakeThatFailsToRecordLeavesNoScratchLibrary() {
         fun scratches() = Files.list(Path.of(System.getProperty("java.io.tmpdir"))).use { paths ->
-            paths.filter { it.fileName.toString().startsWith("loquilis-review") }.toList().toSet()
+            paths.filter { it.fileName.toString().startsWith("loquilis-sample") }.toList().toSet()
         }
         val before = scratches()
         assertFailsWith<Exception> { openLibrary(dir.resolve("no-such-take")) }

@@ -31,13 +31,13 @@ import loquilis.model.Visibility
  * - `{"error":{"message":...}}` ends a turn as a failure. [HttpChatSession] writes this for failures the
  *   runner never reports, and `{"stream_ended":"stopped"}` for a turn the user stopped.
  */
-class OpenAiChatParser(
+public class OpenAiChatParser(
     conversationId: String,
     private val contents: ContentFactory,
     newId: () -> String = Ulid::next,
 ) : AgentParser {
-    override val adapter = "openai-chat"
-    override val version = 1
+    override val adapter: String = "openai-chat"
+    override val version: Int = 1
 
     private val chain = EntryChain(conversationId, newId)
     private val reply = StringBuilder()
@@ -124,7 +124,7 @@ class OpenAiChatParser(
         return outputs + chain.append(at, Author.AUTHOR_SYSTEM, EntryBody(turn_result = turn), raw, state = state)
     }
 
-    companion object {
-        const val DONE = "[DONE]"
+    public companion object {
+        public const val DONE: String = "[DONE]"
     }
 }

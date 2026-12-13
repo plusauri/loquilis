@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
  * here before anything but reading and searching the folder, offers no cloud models of its own, and reads only the
  * folder's and OpenCode's own instructions. [model] is set once the session opens, as `ollama/gemma4:e2b`.
  */
-class OpenCodeLiveSession(
+public class OpenCodeLiveSession(
     parser: AgentParser,
     workingDir: File,
     model: String?,
@@ -30,9 +30,9 @@ class OpenCodeLiveSession(
     now,
     ENVIRONMENT,
 ) {
-    companion object {
+    public companion object {
         /** What every OpenCode session Loquilis starts is told, checked against OpenCode 2.3.2. */
-        val ENVIRONMENT: Map<String, String> = mapOf(
+        public val ENVIRONMENT: Map<String, String> = mapOf(
             "OPENCODE_CONFIG_CONTENT" to buildJsonObject {
                 put(
                     "permission",

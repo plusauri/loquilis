@@ -14,6 +14,7 @@ plugins {
 val UI_KIT_VERSION = "0.7.0"
 
 kotlin {
+    explicitApi()
     // Desktop only for now: the store's one implementation is JVM.
     jvm()
 
@@ -33,7 +34,7 @@ kotlin {
 
         jvmTest {
             // The same recorded take the parser is tested on, with no second copy.
-            resources.srcDir("../loquilis-agents/src/jvmTest/resources")
+            resources.srcDir("../sample")
 
             dependencies {
                 implementation(kotlin("test"))

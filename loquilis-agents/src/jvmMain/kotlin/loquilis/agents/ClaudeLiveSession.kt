@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * [resume] is an earlier session of the agent's own to carry on. [command] is the program and any fixed
  * arguments, so a test can stand a script in for `claude`.
  */
-class ClaudeLiveSession(
+public class ClaudeLiveSession(
     parser: AgentParser,
     workingDir: File,
     model: String? = null,

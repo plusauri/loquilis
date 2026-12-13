@@ -84,6 +84,6 @@ class OllamaSetupTest {
 
     @Test fun theShippedCatalogReads() {
         assertTrue(OllamaSetup.catalog.size >= 3)
-        assertTrue(OllamaSetup.catalog.none { isCloudModel(it.name) }, "the catalog offers only models that run here")
+        assertTrue(OllamaSetup.catalog.none { Ollama.isCloudModel(it.name) }, "the catalog offers only models that run here")
     }
 }

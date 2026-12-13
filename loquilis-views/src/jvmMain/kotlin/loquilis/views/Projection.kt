@@ -22,34 +22,34 @@ import loquilis.store.Store
  */
 
 /** One row of the Messages view. [turn] is the turn's ordinal; rows before the first user message are turn 0. */
-sealed interface MessageRow {
-    val key: String
-    val turn: Int
+internal sealed interface MessageRow {
+    public val key: String
+    public val turn: Int
 
-    data class Said(val entry: Entry, override val turn: Int) : MessageRow {
-        override val key get() = entry.id
+    public data class Said(val entry: Entry, override val turn: Int) : MessageRow {
+        override val key: String get() = entry.id
     }
 
     /** The fold that holds a turn's [Step]s. */
-    data class Work(override val turn: Int, val summary: String) : MessageRow {
-        override val key get() = "work-$turn"
+    public data class Work(override val turn: Int, val summary: String) : MessageRow {
+        override val key: String get() = "work-$turn"
     }
 
     /** One thing the agent did. A tool call carries its result, so the two read as a single step. */
-    data class Step(val entry: Entry, val result: Entry?, val depth: Int, override val turn: Int, val denied: Boolean = false) : MessageRow {
-        override val key get() = entry.id
+    public data class Step(val entry: Entry, val result: Entry?, val depth: Int, override val turn: Int, val denied: Boolean = false) : MessageRow {
+        override val key: String get() = entry.id
     }
 
-    data class Reply(val entry: Entry, override val turn: Int) : MessageRow {
-        override val key get() = entry.id
+    public data class Reply(val entry: Entry, override val turn: Int) : MessageRow {
+        override val key: String get() = entry.id
     }
 
-    data class Note(val entry: Entry, override val turn: Int) : MessageRow {
-        override val key get() = entry.id
+    public data class Note(val entry: Entry, override val turn: Int) : MessageRow {
+        override val key: String get() = entry.id
     }
 
-    data class Footer(val entry: Entry, val result: TurnResult, override val turn: Int) : MessageRow {
-        override val key get() = entry.id
+    public data class Footer(val entry: Entry, val result: TurnResult, override val turn: Int) : MessageRow {
+        override val key: String get() = entry.id
     }
 }
 
@@ -57,7 +57,7 @@ sealed interface MessageRow {
  * Lays entries out as a chat, counting turns on from [firstTurn]. Private entries (the agent's thinking) are left out, as the model says
  * they are by default; every other entry lands on exactly one row.
  */
-fun messagesOf(entries: List<Entry>, firstTurn: Int = 0): List<MessageRow> {
+internal fun messagesOf(entries: List<Entry>, firstTurn: Int = 0): List<MessageRow> {
     val resultsByCall = entries.mapNotNull { e -> e.body?.tool_result?.let { it.call_id to e } }.toMap()
     val calledIds = entries.mapNotNull { it.body?.tool_call?.call_id }.toSet()
     val denied = deniedCalls(entries)
@@ -103,7 +103,7 @@ fun messagesOf(entries: List<Entry>, firstTurn: Int = 0): List<MessageRow> {
 }
 
 /** The calls the user said no to, which the agent reports as failures though nothing went wrong. */
-fun deniedCalls(entries: List<Entry>): Set<String> {
+internal fun deniedCalls(entries: List<Entry>): Set<String> {
     val callOfRequest = entries.mapNotNull { e -> e.body?.permission_request?.let { it.request_id to it.call_id } }.toMap()
     return entries.mapNotNull { e ->
         val decision = ((e.body?.kind as? EntryKind.Command)?.command?.kind as? CommandKind.Decide)?.decision
@@ -111,7 +111,7 @@ fun deniedCalls(entries: List<Entry>): Set<String> {
     }.toSet()
 }
 
-private fun isStop(entry: Entry) = (entry.body?.kind as? EntryKind.Command)?.command?.kind is CommandKind.Stop
+private fun isStop(entry: Entry) = (entry.body?.kind as? EntryKind.Command)?.command?.kind is CommandKind.Interrupt
 
 /** How many subagents an entry sits inside: each call it hangs under, other than the main line's. */
 private fun subAgentDepth(entry: Entry, byId: Map<String, Entry>): Int {
@@ -127,7 +127,7 @@ private const val STOPPED_MARK = "⏹️"
 private const val DONE_MARK = "✅"
 
 /** How a step came out, readable without telling red from blue. Null while it runs and where nothing was at stake. */
-fun outcomeMark(entry: Entry, result: Entry?, denied: Boolean = false): String? {
+internal fun outcomeMark(entry: Entry, result: Entry?, denied: Boolean = false): String? {
     val settled = result ?: entry.takeIf { it.body?.tool_result != null }
     val states = listOfNotNull(entry.state, settled?.state)
     return when {
@@ -140,7 +140,7 @@ fun outcomeMark(entry: Entry, result: Entry?, denied: Boolean = false): String? 
 }
 
 /** What the fold says while closed: "6 tool calls: 4 commands, 2 reads, ❌ 1 failed, 🚫 1 denied", or "8 commands". */
-fun workSummary(steps: List<MessageRow.Step>): String {
+internal fun workSummary(steps: List<MessageRow.Step>): String {
     val calls = steps.mapNotNull { it.entry.body?.tool_call }
     if (calls.isEmpty()) return plural(steps.size, "step", "steps")
     val byKind = calls.groupingBy { it.kind }.eachCount().entries
@@ -171,7 +171,7 @@ private fun nounOf(kind: ToolKind): Pair<String, String> = when (kind) {
 }
 
 /** One row of the Tree view. */
-data class TreeRow(val entry: Entry, val depth: Int)
+internal data class TreeRow(val entry: Entry, val depth: Int)
 
 /**
  * Lays entries out by their real parent links. Taken literally, a conversation is one very long chain,
@@ -181,7 +181,7 @@ data class TreeRow(val entry: Entry, val depth: Int)
  *
  * Walks with an explicit stack, since the chain's length is the length of the conversation.
  */
-fun treeOf(entries: List<Entry>): List<TreeRow> {
+internal fun treeOf(entries: List<Entry>): List<TreeRow> {
     val known = entries.mapTo(hashSetOf()) { it.id }
     val children = entries.filter { it.parent_id in known }.groupBy { it.parent_id }
     val roots = entries.filter { it.parent_id !in known }
@@ -208,11 +208,11 @@ fun treeOf(entries: List<Entry>): List<TreeRow> {
 }
 
 /** The ids of rows with something nested under them: the next row in the full tree sits deeper. */
-fun treeParents(rows: List<TreeRow>): Set<String> =
+internal fun treeParents(rows: List<TreeRow>): Set<String> =
     rows.zipWithNext().filter { (row, next) -> next.depth > row.depth }.mapTo(hashSetOf()) { it.first.entry.id }
 
 /** The rows left showing once the rows in [collapsed] hide everything nested under them. */
-fun visibleTree(rows: List<TreeRow>, collapsed: Set<String>): List<TreeRow> {
+internal fun visibleTree(rows: List<TreeRow>, collapsed: Set<String>): List<TreeRow> {
     val visible = ArrayList<TreeRow>(rows.size)
     var hideDeeperThan = Int.MAX_VALUE
     for (row in rows) {
@@ -224,7 +224,7 @@ fun visibleTree(rows: List<TreeRow>, collapsed: Set<String>): List<TreeRow> {
 }
 
 /** The rows above [id] that would hide it if collapsed. */
-fun treeAncestors(rows: List<TreeRow>, id: String): List<String> {
+internal fun treeAncestors(rows: List<TreeRow>, id: String): List<String> {
     val at = rows.indexOfFirst { it.entry.id == id }
     if (at < 0) return emptyList()
     val ancestors = mutableListOf<String>()
@@ -239,7 +239,7 @@ fun treeAncestors(rows: List<TreeRow>, id: String): List<String> {
 }
 
 /** A short name for what an entry is. */
-fun kindLabel(entry: Entry): String = when (val kind = entry.body?.kind ?: EntryKind.Unknown) {
+internal fun kindLabel(entry: Entry): String = when (val kind = entry.body?.kind ?: EntryKind.Unknown) {
     is EntryKind.User -> "You"
     is EntryKind.Text -> when (kind.text.role) {
         TextRole.TEXT_ROLE_REPLY -> "Reply"
@@ -259,7 +259,7 @@ fun kindLabel(entry: Entry): String = when (val kind = entry.body?.kind ?: Entry
 }
 
 /** One line saying what an entry holds, from what the record has inline: never touches a blob. */
-fun headline(entry: Entry): String = when (val kind = entry.body?.kind ?: EntryKind.Unknown) {
+internal fun headline(entry: Entry): String = when (val kind = entry.body?.kind ?: EntryKind.Unknown) {
     is EntryKind.User -> firstLine(kind.message.text)
     is EntryKind.Text -> firstLine(kind.text.text)
     is EntryKind.Reasoning -> firstLine(kind.thinking.text)
@@ -277,7 +277,7 @@ fun headline(entry: Entry): String = when (val kind = entry.body?.kind ?: EntryK
 }
 
 private fun commandLine(command: AppCommand): String = when (val kind = command.kind) {
-    is CommandKind.Stop -> "Stopped the turn"
+    is CommandKind.Interrupt -> "Stopped the turn"
     is CommandKind.Decide -> when (kind.decision.decision) {
         Decision.DECISION_ALLOW_ONCE -> "Allowed"
         Decision.DECISION_ALLOW_ALWAYS -> "Allowed from now on"
@@ -290,7 +290,7 @@ private fun firstLine(content: Content?): String =
     content?.preview.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
 /** How a turn ended: its [turnLine], or "Stopped · 7.4 s" for one the user stopped, which reports no tokens and may report no cost. */
-fun turnEndLine(entry: Entry, result: TurnResult): String {
+internal fun turnEndLine(entry: Entry, result: TurnResult): String {
     if (entry.state != EntryState.ENTRY_STATE_INTERRUPTED) return turnLine(result)
     return buildList {
         add("Stopped")
@@ -300,7 +300,7 @@ fun turnEndLine(entry: Entry, result: TurnResult): String {
 }
 
 /** "12.4 s · $0.031 · 1,204 tokens out · 3 round trips". */
-fun turnLine(result: TurnResult): String = buildList {
+internal fun turnLine(result: TurnResult): String = buildList {
     result.duration?.let { add(seconds(it.getSeconds() + it.getNano() / 1e9)) }
     result.usage?.let { usage ->
         if (usage.cost_micro_usd > 0) add(money(usage.cost_micro_usd))
@@ -309,22 +309,22 @@ fun turnLine(result: TurnResult): String = buildList {
     if (result.agent_turns > 0) add(plural(result.agent_turns, "round trip", "round trips"))
 }.joinToString(" · ")
 
-fun seconds(value: Double): String =
+internal fun seconds(value: Double): String =
     if (value < 60) "%.1f s".format(value) else "%d m %02d s".format((value / 60).toInt(), (value % 60).toInt())
 
 /** A count that ticks, where tenths would only flicker. */
-fun wholeSeconds(value: Long): String = if (value < 60) "$value s" else "%d m %02d s".format(value / 60, value % 60)
+internal fun wholeSeconds(value: Long): String = if (value < 60) "$value s" else "%d m %02d s".format(value / 60, value % 60)
 
-fun money(microUsd: Long): String = "$%.3f".format(microUsd / 1_000_000.0)
+internal fun money(microUsd: Long): String = "$%.3f".format(microUsd / 1_000_000.0)
 
-fun bytes(size: Long): String = when {
+public fun bytes(size: Long): String = when {
     size < 1024 -> "$size B"
     size < 1024 * 1024 -> "%.1f KB".format(size / 1024.0)
     else -> "%.1f MB".format(size / (1024.0 * 1024.0))
 }
 
 /** What a closed turn's tree line says about the work inside it. */
-fun turnTag(turn: TurnSummary?): String? = turn?.let {
+internal fun turnTag(turn: TurnSummary?): String? = turn?.let {
     listOfNotNull(
         plural(it.tool_call_count, "call", "calls").takeIf { _ -> it.tool_call_count > 0 },
         "${it.error_count} failed".takeIf { _ -> it.error_count > 0 },
@@ -332,7 +332,7 @@ fun turnTag(turn: TurnSummary?): String? = turn?.let {
 }
 
 /** Splits a search snippet into plain and matched runs, in order. */
-fun snippetRuns(snippet: String): List<Pair<String, Boolean>> = buildList {
+internal fun snippetRuns(snippet: String): List<Pair<String, Boolean>> = buildList {
     var rest = snippet
     while (rest.isNotEmpty()) {
         val open = rest.indexOf(Store.MATCH_OPEN)

@@ -19,7 +19,7 @@ import loquilis.model.Extension
  * Loquilis never reads an extension. It stores the [Extension] and writes it back, including ones
  * whose type this build has never heard of.
  */
-class ExtensionKey<M : Message<M, *>>(internal val adapter: ProtoAdapter<M>) {
+public class ExtensionKey<M : Message<M, *>>(internal val adapter: ProtoAdapter<M>) {
     internal val typeUrl: String = requireNotNull(adapter.typeUrl) { "an extension must be a message with a type url" }
 }
 
@@ -33,11 +33,11 @@ internal fun <M : Message<M, *>> List<Extension>.with(key: ExtensionKey<M>, valu
     return if (at < 0) this + packed else toMutableList().also { it[at] = packed }
 }
 
-fun <M : Message<M, *>> Entry.ext(key: ExtensionKey<M>): M? = extensions.find(key)
-fun <M : Message<M, *>> Entry.withExt(key: ExtensionKey<M>, value: M): Entry = copy(extensions = extensions.with(key, value))
+public fun <M : Message<M, *>> Entry.ext(key: ExtensionKey<M>): M? = extensions.find(key)
+public fun <M : Message<M, *>> Entry.withExt(key: ExtensionKey<M>, value: M): Entry = copy(extensions = extensions.with(key, value))
 
-fun <M : Message<M, *>> Conversation.ext(key: ExtensionKey<M>): M? = extensions.find(key)
-fun <M : Message<M, *>> Conversation.withExt(key: ExtensionKey<M>, value: M): Conversation = copy(extensions = extensions.with(key, value))
+public fun <M : Message<M, *>> Conversation.ext(key: ExtensionKey<M>): M? = extensions.find(key)
+public fun <M : Message<M, *>> Conversation.withExt(key: ExtensionKey<M>, value: M): Conversation = copy(extensions = extensions.with(key, value))
 
-fun <M : Message<M, *>> Branch.ext(key: ExtensionKey<M>): M? = extensions.find(key)
-fun <M : Message<M, *>> Branch.withExt(key: ExtensionKey<M>, value: M): Branch = copy(extensions = extensions.with(key, value))
+public fun <M : Message<M, *>> Branch.ext(key: ExtensionKey<M>): M? = extensions.find(key)
+public fun <M : Message<M, *>> Branch.withExt(key: ExtensionKey<M>, value: M): Branch = copy(extensions = extensions.with(key, value))

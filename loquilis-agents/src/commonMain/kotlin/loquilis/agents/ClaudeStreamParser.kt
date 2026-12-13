@@ -63,13 +63,13 @@ import okio.ByteString.Companion.decodeBase64
  *   then writes to the workspace's `.claude/settings.local.json`. A `control_cancel_request` withdraws
  *   a request. Read from Claude Code 2.1.318.
  */
-class ClaudeStreamParser(
+public class ClaudeStreamParser(
     private val conversationId: String,
     private val contents: ContentFactory,
     private val newId: () -> String = Ulid::next,
 ) : AgentParser {
-    override val adapter = "claude-stream-json"
-    override val version = 3
+    override val adapter: String = "claude-stream-json"
+    override val version: Int = 3
 
     private val chain = EntryChain(conversationId, newId)
     private var costSoFarMicroUsd: Long? = 0L

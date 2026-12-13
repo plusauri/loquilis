@@ -8,7 +8,7 @@ import java.net.SocketException
  * The networks this computer is joined to, by interface name (`en0`), read from its own interfaces. Nothing is
  * sent anywhere to find out: probing a website would send traffic in the one mode that promises none.
  */
-fun joinedNetworks(): List<String> {
+public fun joinedNetworks(): List<String> {
     val interfaces = try {
         NetworkInterface.networkInterfaces().toList()
     } catch (_: SocketException) {
@@ -24,7 +24,7 @@ fun joinedNetworks(): List<String> {
  * Whether an interface holding [addresses] can reach past this computer. A link-local address only is one every
  * Mac keeps for nearby devices (`awdl0`, `utun0`) and reaches no network; any other address does, a VPN's too.
  */
-fun reachesBeyond(addresses: List<InetAddress>): Boolean =
+internal fun reachesBeyond(addresses: List<InetAddress>): Boolean =
     addresses.any { !it.isLoopbackAddress && !it.isLinkLocalAddress }
 
 /**
@@ -32,9 +32,9 @@ fun reachesBeyond(addresses: List<InetAddress>): Boolean =
  * on this computer, whose agent's tools then have no network to reach either. Checked again before every send,
  * since a network can come up mid-conversation.
  */
-object OfflineOnly {
+public object OfflineOnly {
     /** Why [goes] cannot be sent now, with [networks] joined, or null when it can. */
-    fun refusal(goes: DataGoes, networks: List<String>): String? = when {
+    public fun refusal(goes: DataGoes, networks: List<String>): String? = when {
         goes is DataGoes.ToCompany -> "Offline only is on, and this conversation is sent to ${goes.company}."
         goes == DataGoes.Unknown -> "Offline only is on, and it is not known where this conversation goes."
         networks.isNotEmpty() -> "Offline only is on, and this computer is on a network (${networks.joinToString()}). Turn off Wi-Fi and unplug network cables, then send."

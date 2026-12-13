@@ -26,4 +26,4 @@ CI runs the same tests on every push to `main` and on every pull request. It als
 
 ## License
 
-Loquilis is MIT-licensed (see [LICENSE](LICENSE)). By contributing, you agree that your contribution is licensed the same way. The recorded session under `loquilis-agents/src/jvmTest/resources/fixtures/claude-take/` is CC BY 4.0 instead (see `README.md`).
+Loquilis is MIT-licensed (see [LICENSE](LICENSE)). By contributing, you agree that your contribution is licensed the same way. The recorded session under `sample/claude-take/` is CC BY 4.0 instead (see `README.md`).

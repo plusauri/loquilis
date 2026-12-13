@@ -55,7 +55,7 @@ private val USER_WIDTH = 560.dp
 private val REPLY_WIDTH = 760.dp
 
 @Composable
-fun MessagesView(state: ConversationState, list: LazyListState) {
+public fun MessagesView(state: ConversationState, list: LazyListState) {
     val pager = state.pager
 
     LaunchedEffect(Unit) {
@@ -281,7 +281,7 @@ private fun TurnFooter(row: MessageRow.Footer, selected: Boolean, onClick: () ->
 }
 
 /** The whole body of an entry, for the inspector. */
-fun bodyContent(entry: Entry): Pair<String, Content?>? = when (val kind = entry.body?.kind ?: EntryKind.Unknown) {
+internal fun bodyContent(entry: Entry): Pair<String, Content?>? = when (val kind = entry.body?.kind ?: EntryKind.Unknown) {
     is EntryKind.User -> "Message" to kind.message.text
     is EntryKind.Text -> "Text" to kind.text.text
     is EntryKind.Reasoning -> "Thinking" to kind.thinking.text

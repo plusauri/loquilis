@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 24
-    const val LAST_CHANGE = "A conversation whose agent is not offered here is refused, not sent to another"
+    private const val PATCH = 25
+    const val LAST_CHANGE = "The console is a library window (Console, ConsoleWindow); the folder dialog opens over it"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

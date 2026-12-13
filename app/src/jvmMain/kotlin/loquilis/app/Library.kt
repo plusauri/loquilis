@@ -9,6 +9,7 @@ import kotlin.io.path.isRegularFile
 import loquilis.store.SqliteStore
 import loquilis.store.Store
 import loquilis.store.recordTake
+import loquilis.views.defaultLibraryPath
 
 /** The bundled take, a recorded agent session (see the README's "Terms"), is opened by this instead of a path. */
 const val SAMPLE = "--sample"
@@ -37,7 +38,7 @@ fun openArgument(argument: String?, defaultLibrary: Path = defaultLibraryPath())
  */
 fun openLibrary(source: Path?): OpenedLibrary {
     if (source != null && source.isRegularFile()) return openFile(source)
-    val scratch = Files.createTempDirectory("loquilis-review")
+    val scratch = Files.createTempDirectory("loquilis-sample")
     val store = SqliteStore.open(scratch.resolve("library.sqlite"))
     val id = try {
         source?.let { recordTake(store, it) } ?: recordBundledTake(store)
@@ -54,19 +55,8 @@ private fun openFile(path: Path): OpenedLibrary {
     return OpenedLibrary(store, store.conversations(limit = 1).firstOrNull()?.id, null)
 }
 
-/** Where conversations live: each person's own app data, never a checkout. */
-fun defaultLibraryPath(
-    home: Path = Path.of(System.getProperty("user.home")),
-    os: String = System.getProperty("os.name"),
-    appData: String? = System.getenv("APPDATA"),
-): Path = when {
-    os.startsWith("Mac") -> home.resolve("Library/Application Support/plusauri/loquilis")
-    os.startsWith("Windows") -> (appData?.let(Path::of) ?: home).resolve("plusauri/loquilis")
-    else -> home.resolve(".local/share/plusauri/loquilis")
-}.resolve("library.sqlite")
-
 /** The take bundled with the app: the one the parity test proves against. */
 private fun recordBundledTake(store: Store): String {
-    fun open(name: String) = checkNotNull(OpenedLibrary::class.java.getResourceAsStream("/fixtures/claude-take/$name")) { "missing $name" }
+    fun open(name: String) = checkNotNull(OpenedLibrary::class.java.getResourceAsStream("/claude-take/$name")) { "missing $name" }
     return recordTake(store, open("conversation.json"), open("raw.jsonl.gz"))
 }

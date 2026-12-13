@@ -32,6 +32,20 @@ Loquilis is built almost entirely as a library, **`loquilis`**, with a thin appl
 
 Built with Kotlin Multiplatform and Compose Multiplatform, for desktop first.
 
+### Embedding the console in your own app
+
+`Console` and `ConsoleWindow` (in `loquilis-views`) give you the whole console as one window inside your own Compose application:
+
+```kotlin
+val console = Console(SqliteStore.open(defaultLibraryPath()))   // the agents Loquilis ships, settings kept between runs
+// inside your application { }:
+if (showingConsole) ConsoleWindow(console.state, onCloseRequest = { showingConsole = false }, brand = yourBrand)
+// when your app quits:
+console.close()   // stops the agents; close the store yourself
+```
+
+The console changes nothing process-wide: no system properties, no Dock or taskbar, no shutdown hook. Pass your own `Preferences` node, agents, `Brand` or theme to make it your own (`doc/decisions/0002-bespoke-consoles.md`). The public API is explicit (`explicitApi()` in every library module), but it is not yet stable.
+
 ## Dependencies
 
 Loquilis has no dependency on Plusauri's other products, apart from the published ui-kit ([plusauri/ui-kit](https://github.com/plusauri/ui-kit), `com.plusauri:ui-kit` on Maven Central). See `doc/decisions/0001-dependency-direction.md`.
@@ -62,4 +76,4 @@ Loquilis is made by [Plusauri](https://www.plusauri.com), the makers of Tutilis.
 
 The code is MIT; see [LICENSE](LICENSE).
 
-The recorded session under `loquilis-agents/src/jvmTest/resources/fixtures/claude-take/` is not MIT. Those files are © Plusauri, LLC and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the README in that folder.
+The recorded session under `sample/claude-take/` is not MIT. Those files are © Plusauri, LLC and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the README in that folder.

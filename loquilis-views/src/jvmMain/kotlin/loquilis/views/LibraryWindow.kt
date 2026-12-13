@@ -101,7 +101,7 @@ private const val CLOCK_MILLIS = 1000L
  * the list, and [keys] says which keys ask for which actions.
  */
 @Composable
-fun LibraryWindow(
+public fun LibraryWindow(
     state: LibraryState,
     brand: Brand? = null,
     keys: KeyBindings = DefaultKeys,

@@ -2,9 +2,7 @@ package loquilis.store
 
 import loquilis.agents.ChatMessage
 import loquilis.agents.HttpChatSession
-import loquilis.agents.isCloudModel
-import loquilis.agents.isLoopback
-import loquilis.agents.unloadModel
+import loquilis.agents.Ollama
 import loquilis.agents.OpenAiChatParser
 import loquilis.model.TextRole
 import com.squareup.wire.Instant
@@ -36,70 +34,70 @@ import loquilis.model.OutcomeStatus
 import loquilis.model.Transport
 
 /** What a [LiveChat] is doing. */
-sealed interface ChatStatus {
+public sealed interface ChatStatus {
     /** Nothing running. A message starts or carries on the agent. */
-    data object Idle : ChatStatus
+    public data object Idle : ChatStatus
 
     /** The agent is on a turn, with [waiting] more messages to go when it ends. */
-    data class Working(val waiting: Int, val since: Instant) : ChatStatus
+    public data class Working(val waiting: Int, val since: Instant) : ChatStatus
 
     /** The agent could not start or stopped early. [unsent] never reached it. */
-    data class Failed(val reason: String, val unsent: List<String>) : ChatStatus
+    public data class Failed(val reason: String, val unsent: List<String>) : ChatStatus
 }
 
 /** One kind of agent: how to read it, and how to start it for a conversation. */
-interface Agent {
-    fun parser(conversationId: String, blobs: BlobSink, newId: () -> String = Ulid::next): AgentParser
+public interface Agent {
+    public fun parser(conversationId: String, blobs: BlobSink, newId: () -> String = Ulid::next): AgentParser
 
     /** Starts the agent. [firstRawSeq] follows the raw lines the conversation already has. */
-    fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession
+    public fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession
 
     /** Whether this one works on a folder of files, which the host then has to ask for. */
-    val needsFolder: Boolean get() = true
+    public val needsFolder: Boolean get() = true
 
     /**
      * What this agent is, in a sentence or two a newcomer can choose by, shown where a conversation is started.
      * Each agent says it of itself, so a new one needs no change to the views.
      */
-    val description: String get() = ""
+    public val description: String get() = ""
 
     /** Where what is written in [conversation] goes. Unknown unless the agent can say from what it uses. */
-    fun dataGoes(conversation: Conversation?): DataGoes = DataGoes.Unknown
+    public fun dataGoes(conversation: Conversation?): DataGoes = DataGoes.Unknown
 
     /** Whether its model has to call tools, which only some local models can. */
-    val modelNeedsTools: Boolean get() = false
+    public val modelNeedsTools: Boolean get() = false
 
     /** Lets go of what the agent holds beyond its sessions, such as a model in memory, as the console closes. */
-    fun close() {}
+    public fun close() {}
 }
 
 /**
  * Where a conversation's words go, from the addresses and settings actually in use, never from a name.
  * Doubt reads as [Unknown], never as the safe answer.
  */
-sealed interface DataGoes {
+public sealed interface DataGoes {
     /** To [company]'s servers, which run the model. */
-    data class ToCompany(val company: String) : DataGoes
+    public data class ToCompany(val company: String) : DataGoes
 
     /** To a runner on this computer, with no tools that could reach further. */
-    data object StaysHere : DataGoes
+    public data object StaysHere : DataGoes
 
     /**
      * To a model on this computer, through an agent whose tools (a shell, a web fetch) can reach the network
      * when a person allows them. True of the model, not a promise about the tools.
      */
-    data object ModelHere : DataGoes
+    public data object ModelHere : DataGoes
 
-    data object Unknown : DataGoes
+    public data object Unknown : DataGoes
 }
 
 /** `claude`, in its one-process-per-conversation form. A conversation carries on through `--resume`. */
-class ClaudeAgent(
+public class ClaudeAgent(
     private val extraArgs: List<String> = emptyList(),
     private val command: List<String> = listOf("claude"),
     private val env: Map<String, String> = System.getenv(),
 ) : Agent {
-    override val description =
+    override val description: String =
         "Claude Code, Anthropic's coding agent. It works in a folder you choose: it reads and changes files there and runs commands, asking first when it needs to."
 
     /**
@@ -129,8 +127,8 @@ class ClaudeAgent(
 }
 
 /** `grok`, in its one-process-per-conversation form. A conversation carries on through its session id. */
-class GrokAgent(private val command: List<String> = listOf("grok")) : Agent {
-    override val description =
+public class GrokAgent(private val command: List<String> = listOf("grok")) : Agent {
+    override val description: String =
         "Grok, xAI's coding agent, run from its own command line. It works in a folder you choose, reading and changing files there."
 
     override fun dataGoes(conversation: Conversation?): DataGoes = DataGoes.ToCompany("xAI")
@@ -153,22 +151,22 @@ class GrokAgent(private val command: List<String> = listOf("grok")) : Agent {
  * OpenCode, an open agent, on a model in Ollama on this computer. A conversation names the Ollama model it chose
  * (`gemma4:e2b`), and OpenCode reports it back with its provider (`ollama/gemma4:e2b`).
  */
-class OpenCodeAgent(
+public class OpenCodeAgent(
     private val command: List<String> = listOf("opencode"),
     private val ollamaUrl: String = "http://localhost:11434",
-    private val unload: (baseUrl: String, model: String) -> Unit = ::unloadModel,
+    private val unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
 ) : Agent {
-    override val description =
+    override val description: String =
         "OpenCode, an open-source coding agent, with a model that runs on this computer through Ollama. It works in a folder you choose, and its tools reach the network only when you allow them."
 
-    override val modelNeedsTools = true
+    override val modelNeedsTools: Boolean = true
 
     private val used = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     override fun dataGoes(conversation: Conversation?): DataGoes {
         val model = conversation?.modelInUse ?: return DataGoes.Unknown
         val local = ollamaModel(model)
-        return if (local != null && !isCloudModel(local) && isLoopback(ollamaUrl)) DataGoes.ModelHere else DataGoes.Unknown
+        return if (local != null && !Ollama.isCloudModel(local) && Ollama.isLoopback(ollamaUrl)) DataGoes.ModelHere else DataGoes.Unknown
     }
 
     override fun parser(conversationId: String, blobs: BlobSink, newId: () -> String): AgentParser =
@@ -204,7 +202,7 @@ class OpenCodeAgent(
  * Plain chat with a model on a runner at [baseUrl], such as Ollama, with no agent and so no tools. Ollama
  * listens on this address by default. A runner keeps no conversation, so each one comes from [store].
  */
-class LocalChatAgent(
+public class LocalChatAgent(
     private val store: Store,
     private val baseUrl: String = "http://localhost:11434",
     /**
@@ -212,12 +210,12 @@ class LocalChatAgent(
      * holds gigabytes, so less, but long enough that a reply read and answered does not wait for it to load again.
      */
     private val keepAlive: () -> String = { "2m" },
-    private val unload: (baseUrl: String, model: String) -> Unit = ::unloadModel,
+    private val unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
 ) : Agent {
-    override val description =
+    override val description: String =
         "A plain chat with an open model that runs on this computer through Ollama. What you write stays here. It reads no files and runs no commands."
 
-    override val needsFolder = false
+    override val needsFolder: Boolean = false
 
     /** The conversations this agent has run, whose models it lets go of when the console closes. */
     private val started = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -229,8 +227,8 @@ class LocalChatAgent(
     override fun dataGoes(conversation: Conversation?): DataGoes {
         val model = conversation?.modelInUse
         return when {
-            !isLoopback(baseUrl) -> DataGoes.Unknown
-            model != null && isCloudModel(model) -> DataGoes.ToCompany("Ollama")
+            !Ollama.isLoopback(baseUrl) -> DataGoes.Unknown
+            model != null && Ollama.isCloudModel(model) -> DataGoes.ToCompany("Ollama")
             else -> DataGoes.StaysHere
         }
     }
@@ -270,9 +268,8 @@ class LocalChatAgent(
     }
 }
 
-/** Adds an empty conversation that an agent will work on in [workspace]. Its first message names it. */
 /** A new conversation. A blank [title] is filled from the first message, as [LiveChat] names one. */
-fun Store.newConversation(workspace: Path, at: Instant, cli: String = "claude", model: String = "", title: String = ""): Conversation {
+public fun Store.newConversation(workspace: Path, at: Instant, cli: String = "claude", model: String = "", title: String = ""): Conversation {
     val conversation = Conversation(
         id = Ulid.next(),
         title = title.trim(),
@@ -293,9 +290,9 @@ fun Store.newConversation(workspace: Path, at: Instant, cli: String = "claude", 
  * what the session produces in the order it arrived, so views only ever read a recorded conversation.
  * Calls may come from any thread.
  */
-class LiveChat(
+public class LiveChat(
     private val store: Store,
-    val conversationId: String,
+    public val conversationId: String,
     private val agent: Agent,
     private val now: () -> Instant = { java.time.Instant.now() },
 ) {
@@ -310,18 +307,18 @@ class LiveChat(
     private val writes = MutableStateFlow(0L)
     private val beingWritten = MutableStateFlow("")
 
-    val status: StateFlow<ChatStatus> = currentStatus.asStateFlow()
+    public val status: StateFlow<ChatStatus> = currentStatus.asStateFlow()
 
     /** What the agent is waiting to hear, oldest first. */
-    val asks: StateFlow<List<PermissionAsk>> = waitingAsks.asStateFlow()
+    public val asks: StateFlow<List<PermissionAsk>> = waitingAsks.asStateFlow()
 
     /** Moves each time something new is on disk. */
-    val written: StateFlow<Long> = writes.asStateFlow()
+    public val written: StateFlow<Long> = writes.asStateFlow()
 
     /** The reply so far, held only here until its entry is stored. Empty when none is on its way. */
-    val writing: StateFlow<String> = beingWritten.asStateFlow()
+    public val writing: StateFlow<String> = beingWritten.asStateFlow()
 
-    fun send(text: String) {
+    public fun send(text: String) {
         synchronized(lock) {
             val running = session ?: runCatching(::start).getOrElse { failure ->
                 currentStatus.value = ChatStatus.Failed(failure.message ?: "The agent did not start.", listOf(text))
@@ -335,7 +332,7 @@ class LiveChat(
         }
     }
 
-    fun answer(ask: PermissionAsk, decision: Decision) {
+    public fun answer(ask: PermissionAsk, decision: Decision) {
         synchronized(lock) {
             session?.answer(ask, decision)
             waitingAsks.value -= ask
@@ -343,12 +340,12 @@ class LiveChat(
     }
 
     /** Stops the running turn. The agent stays up, and messages waiting go next. */
-    fun interrupt() {
+    public fun interrupt() {
         synchronized(lock) { session?.interrupt() }
     }
 
     /** Ends the agent now, and returns once what it produced is on disk. */
-    fun stop() {
+    public fun stop() {
         val finishing = synchronized(lock) {
             stopping = true
             session?.stop()
@@ -420,22 +417,24 @@ class LiveChat(
         currentStatus.value = if (turnsToGo > 0) ChatStatus.Working(turnsToGo - 1, now()) else ChatStatus.Idle
     }
 
-    private fun ended(end: SessionEvent.Ended) = synchronized(lock) {
-        session = null
-        reader = null
-        turnsToGo = 0
-        waitingAsks.value = emptyList()
-        beingWritten.value = ""
-        if (stopping || (end.exitCode == 0 && end.unsent.isEmpty())) {
-            currentStatus.value = ChatStatus.Idle
-            return
+    private fun ended(end: SessionEvent.Ended) {
+        synchronized(lock) {
+            session = null
+            reader = null
+            turnsToGo = 0
+            waitingAsks.value = emptyList()
+            beingWritten.value = ""
+            if (stopping || (end.exitCode == 0 && end.unsent.isEmpty())) {
+                currentStatus.value = ChatStatus.Idle
+                return
+            }
+            val reason = "The agent stopped with status ${end.exitCode}. ${end.errorTail}".trim()
+            runCatching {
+                val conversation = checkNotNull(store.conversation(conversationId))
+                store.putConversation(conversation.copy(outcome = Outcome(OutcomeStatus.OUTCOME_STATUS_ERROR, reason)))
+            }
+            currentStatus.value = ChatStatus.Failed(reason, end.unsent)
         }
-        val reason = "The agent stopped with status ${end.exitCode}. ${end.errorTail}".trim()
-        runCatching {
-            val conversation = checkNotNull(store.conversation(conversationId))
-            store.putConversation(conversation.copy(outcome = Outcome(OutcomeStatus.OUTCOME_STATUS_ERROR, reason)))
-        }
-        currentStatus.value = ChatStatus.Failed(reason, end.unsent)
     }
 
     private companion object {
@@ -445,5 +444,5 @@ class LiveChat(
 }
 
 /** The model [this] conversation uses: the one its agent reported, or else the one chosen when it began. */
-val Conversation.modelInUse: String?
+public val Conversation.modelInUse: String?
     get() = listOfNotNull(agent?.reported_model, agent?.model).firstOrNull(String::isNotEmpty)

@@ -45,14 +45,14 @@ import loquilis.model.Visibility
  * - `session/request_permission` asks whether a call may run, and is answered with a JSON-RPC response.
  * - Everything else (the `_x.ai` methods, `available_commands_update`) stays in the raw log and makes no entry.
  */
-class AcpParser(
+public class AcpParser(
     conversationId: String,
     private val contents: ContentFactory,
     newId: () -> String = Ulid::next,
     /** Which agent this reads, as stored with its conversations: `grok-acp`, `opencode-acp`. */
     override val adapter: String = "grok-acp",
 ) : AgentParser {
-    override val version = 2
+    override val version: Int = 2
 
     private class Run(val thinking: Boolean, val first: Long, val at: Instant) {
         val text = StringBuilder()

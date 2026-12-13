@@ -31,7 +31,7 @@ class SettingsCardTest {
 
     private fun ComposeUiTest.open(): LibraryState {
         val state = LibraryState(store, mapOf("claude" to ClaudeAgent(env = emptyMap()), "grok" to GrokAgent()), onSettings = { kept += it }, networks = { emptyList() })
-        setContent { ReviewTheme { LibraryWindow(state) { _, _ -> } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> } } }
         waitForIdle()
         return state
     }

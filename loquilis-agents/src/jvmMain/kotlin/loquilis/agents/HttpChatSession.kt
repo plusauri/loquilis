@@ -28,7 +28,7 @@ import loquilis.model.Decision
 import loquilis.model.Interrupt
 
 /** One message a model has already seen. [role] is `user` or `assistant`. */
-data class ChatMessage(val role: String, val text: String)
+public data class ChatMessage(val role: String, val text: String)
 
 /**
  * A conversation with a model on a runner, with no agent in between. A runner remembers nothing, so
@@ -37,7 +37,7 @@ data class ChatMessage(val role: String, val text: String)
  *
  * A failure is a line in the raw log like any other, so reading the log back gives the same turn.
  */
-class HttpChatSession(
+public class HttpChatSession(
     private val parser: AgentParser,
     private val baseUrl: String,
     private var model: String?,
@@ -189,7 +189,7 @@ class HttpChatSession(
         }
         val listed = (Json.parseToJsonElement(answer.body()) as? JsonObject)?.get("data") as? JsonArray
         // A cloud model would send the conversation away, so one is used only when asked for by name.
-        return listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("id") }.firstOrNull { !isCloudModel(it) }
+        return listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("id") }.firstOrNull { !Ollama.isCloudModel(it) }
             ?: throw IOException("The model runner at $baseUrl has no models on this computer yet. Download one first.")
     }
 
@@ -218,34 +218,37 @@ class HttpChatSession(
     }
 }
 
-/**
- * Whether [model] is one Ollama runs in its own cloud, which its tag says: `gpt-oss:120b-cloud`, `glm-4.6:cloud`.
- * Such a model is listed beside local ones and answers at the same local address.
- */
-fun isCloudModel(model: String): Boolean {
-    val tag = model.substringAfter(':', "")
-    return tag == "cloud" || tag.endsWith("-cloud")
-}
+/** What Loquilis needs to know about an Ollama runner and its models, beyond a chat with one. */
+public object Ollama {
+    /**
+     * Whether [model] is one Ollama runs in its own cloud, which its tag says: `gpt-oss:120b-cloud`, `glm-4.6:cloud`.
+     * Such a model is listed beside local ones and answers at the same local address.
+     */
+    public fun isCloudModel(model: String): Boolean {
+        val tag = model.substringAfter(':', "")
+        return tag == "cloud" || tag.endsWith("-cloud")
+    }
 
-/** Whether [baseUrl] names this computer, so nothing sent to it crosses the network. */
-fun isLoopback(baseUrl: String): Boolean {
-    val host = runCatching { URI.create(baseUrl).host }.getOrNull()?.removeSurrounding("[", "]") ?: return false
-    return host == "localhost" || host == "::1" || host.startsWith("127.")
-}
+    /** Whether [baseUrl] names this computer, so nothing sent to it crosses the network. */
+    public fun isLoopback(baseUrl: String): Boolean {
+        val host = runCatching { URI.create(baseUrl).host }.getOrNull()?.removeSurrounding("[", "]") ?: return false
+        return host == "localhost" || host == "::1" || host.startsWith("127.")
+    }
 
-/**
- * Asks the runner at [baseUrl] to let go of [model] now, freeing its memory, the way Ollama documents: an empty
- * request with `keep_alive` 0. Best effort: a runner that is gone has nothing to free.
- */
-fun unloadModel(baseUrl: String, model: String, client: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build()) {
-    val body = buildJsonObject {
-        put("model", model)
-        put("keep_alive", 0)
-    }.toString()
-    val call = HttpRequest.newBuilder(URI.create("$baseUrl/api/generate"))
-        .timeout(java.time.Duration.ofSeconds(3))
-        .header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString(body))
-        .build()
-    runCatching { client.send(call, HttpResponse.BodyHandlers.discarding()) }
+    /**
+     * Asks the runner at [baseUrl] to let go of [model] now, freeing its memory, the way Ollama documents: an empty
+     * request with `keep_alive` 0. Best effort: a runner that is gone has nothing to free.
+     */
+    public fun unload(baseUrl: String, model: String, client: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build()) {
+        val body = buildJsonObject {
+            put("model", model)
+            put("keep_alive", 0)
+        }.toString()
+        val call = HttpRequest.newBuilder(URI.create("$baseUrl/api/generate"))
+            .timeout(java.time.Duration.ofSeconds(3))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        runCatching { client.send(call, HttpResponse.BodyHandlers.discarding()) }
+    }
 }

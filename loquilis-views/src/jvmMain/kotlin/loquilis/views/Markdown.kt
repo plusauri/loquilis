@@ -15,7 +15,7 @@ import org.intellij.markdown.parser.MarkdownParser
 private const val LARGEST_MARKDOWN = 256 * 1024
 
 /** A stretch of text with one look. */
-data class InlineRun(
+internal data class InlineRun(
     val text: String,
     val bold: Boolean = false,
     val italic: Boolean = false,
@@ -25,16 +25,16 @@ data class InlineRun(
 )
 
 /** One block of a reply. Free of Compose, like the rest of the projections, so tests can pin it. */
-sealed interface MarkdownBlock {
-    data class Heading(val level: Int, val runs: List<InlineRun>) : MarkdownBlock
-    data class Paragraph(val runs: List<InlineRun>) : MarkdownBlock
-    data class Code(val language: String, val text: String) : MarkdownBlock
-    data class Quote(val blocks: List<MarkdownBlock>) : MarkdownBlock
+internal sealed interface MarkdownBlock {
+    public data class Heading(val level: Int, val runs: List<InlineRun>) : MarkdownBlock
+    public data class Paragraph(val runs: List<InlineRun>) : MarkdownBlock
+    public data class Code(val language: String, val text: String) : MarkdownBlock
+    public data class Quote(val blocks: List<MarkdownBlock>) : MarkdownBlock
 
     /** A list. [marker] is the bullet or number of each item, in order. */
-    data class Items(val markers: List<String>, val items: List<List<MarkdownBlock>>) : MarkdownBlock
-    data class Table(val header: List<List<InlineRun>>, val rows: List<List<List<InlineRun>>>) : MarkdownBlock
-    data object Rule : MarkdownBlock
+    public data class Items(val markers: List<String>, val items: List<List<MarkdownBlock>>) : MarkdownBlock
+    public data class Table(val header: List<List<InlineRun>>, val rows: List<List<List<InlineRun>>>) : MarkdownBlock
+    public data object Rule : MarkdownBlock
 }
 
 /**
@@ -42,7 +42,7 @@ sealed interface MarkdownBlock {
  * being asked, so this is the normal case. Nothing is dropped: a block with no special look stays as
  * the text it was.
  */
-fun markdownBlocks(text: String): List<MarkdownBlock> {
+internal fun markdownBlocks(text: String): List<MarkdownBlock> {
     if (text.length > LARGEST_MARKDOWN) return listOf(MarkdownBlock.Paragraph(listOf(InlineRun(text))))
     val root = MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(text)
     return Reader(text).blocks(root)

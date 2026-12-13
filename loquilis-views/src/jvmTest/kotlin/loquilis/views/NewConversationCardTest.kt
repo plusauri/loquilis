@@ -41,7 +41,7 @@ class NewConversationCardTest {
 
     private fun ComposeUiTest.open(): LibraryState {
         val state = LibraryState(store, mapOf("claude" to ClaudeAgent(env = emptyMap()), "grok" to GrokAgent()), onSettings = { kept += it }, networks = { emptyList() })
-        setContent { ReviewTheme { LibraryWindow(state) { agent, _ -> started += agent } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { agent, _ -> started += agent } } }
         waitForIdle()
         return state
     }
@@ -114,7 +114,7 @@ class NewConversationCardTest {
 
     @Test fun aNameGivenAtCreationIsKeptAndABlankOneWaitsForTheFirstMessage() = runDesktopComposeUiTest(1100, 760) {
         val state = LibraryState(store, mapOf("claude" to ClaudeAgent(env = emptyMap()), "grok" to GrokAgent()), networks = { emptyList() })
-        setContent { ReviewTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
+        setContent { ConsoleTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
         waitForIdle()
 
         onNodeWithText("New conversation…").performClick()

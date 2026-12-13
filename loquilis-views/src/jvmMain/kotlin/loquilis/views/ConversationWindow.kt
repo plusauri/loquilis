@@ -41,7 +41,7 @@ import loquilis.store.modelInUse
  * [titleActions] beside its title, for what a host can do to the conversation itself (Rename, in the console).
  */
 @Composable
-fun ConversationWindow(
+public fun ConversationWindow(
     state: ConversationState,
     inspector: PanelState = remember { PanelState(true, ConsoleSettings.INSPECTOR_WIDTH.dp, INSPECTOR_MIN, INSPECTOR_MAX) },
     titleActions: @Composable RowScope.() -> Unit = {},

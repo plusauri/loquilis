@@ -3,6 +3,7 @@ plugins {
 }
 
 kotlin {
+    explicitApi()
     // The Store contract is commonMain. Only its SQLite implementation is JVM.
     jvm()
 
@@ -27,7 +28,7 @@ kotlin {
 
         jvmTest {
             // The same recorded take the parser is tested on, with no second copy.
-            resources.srcDir("../loquilis-agents/src/jvmTest/resources")
+            resources.srcDir("../sample")
 
             dependencies {
                 implementation("org.junit.jupiter:junit-jupiter-api:5.11.4")

@@ -4,12 +4,9 @@ import loquilis.model.AgentText
 import loquilis.model.AppCommand
 import loquilis.model.Artifact
 import loquilis.model.EntryBody
-import loquilis.model.Fork
-import loquilis.model.Interrupt
 import loquilis.model.Notice
 import loquilis.model.PermissionDecision
 import loquilis.model.PermissionRequest
-import loquilis.model.Restart
 import loquilis.model.SetModel
 import loquilis.model.SetPermissionMode
 import loquilis.model.SubAgent
@@ -27,22 +24,22 @@ import loquilis.model.UserMessage
  * [Unknown] is a real case, not an error: a body written by a newer schema decodes with no case set
  * here, and Wire keeps its bytes in `unknownFields`, so it survives being stored and written back.
  */
-sealed interface EntryKind {
-    data class User(val message: UserMessage) : EntryKind
-    data class Text(val text: AgentText) : EntryKind
-    data class Reasoning(val thinking: Thinking) : EntryKind
-    data class Call(val call: ToolCall) : EntryKind
-    data class Result(val result: ToolResult) : EntryKind
-    data class Made(val artifact: Artifact) : EntryKind
-    data class Sub(val subAgent: SubAgent) : EntryKind
-    data class Command(val command: AppCommand) : EntryKind
-    data class Permission(val request: PermissionRequest) : EntryKind
-    data class TurnEnd(val result: TurnResult) : EntryKind
-    data class Note(val notice: Notice) : EntryKind
-    data object Unknown : EntryKind
+public sealed interface EntryKind {
+    public data class User(val message: UserMessage) : EntryKind
+    public data class Text(val text: AgentText) : EntryKind
+    public data class Reasoning(val thinking: Thinking) : EntryKind
+    public data class Call(val call: ToolCall) : EntryKind
+    public data class Result(val result: ToolResult) : EntryKind
+    public data class Made(val artifact: Artifact) : EntryKind
+    public data class Sub(val subAgent: SubAgent) : EntryKind
+    public data class Command(val command: AppCommand) : EntryKind
+    public data class Permission(val request: PermissionRequest) : EntryKind
+    public data class TurnEnd(val result: TurnResult) : EntryKind
+    public data class Note(val notice: Notice) : EntryKind
+    public data object Unknown : EntryKind
 }
 
-val EntryBody.kind: EntryKind
+public val EntryBody.kind: EntryKind
     get() = when {
         user_message != null -> EntryKind.User(user_message)
         agent_text != null -> EntryKind.Text(agent_text)
@@ -59,23 +56,23 @@ val EntryBody.kind: EntryKind
     }
 
 /** The `oneof` of an [AppCommand] as a sealed type, for the same reason as [EntryKind]. */
-sealed interface CommandKind {
-    data class Stop(val interrupt: Interrupt) : CommandKind
-    data class Decide(val decision: PermissionDecision) : CommandKind
-    data class Model(val setModel: SetModel) : CommandKind
-    data class Mode(val setMode: SetPermissionMode) : CommandKind
-    data class Reboot(val restart: Restart) : CommandKind
-    data class Branch(val fork: Fork) : CommandKind
-    data object Unknown : CommandKind
+public sealed interface CommandKind {
+    public data class Interrupt(val interrupt: loquilis.model.Interrupt) : CommandKind
+    public data class Decide(val decision: PermissionDecision) : CommandKind
+    public data class Model(val setModel: SetModel) : CommandKind
+    public data class Mode(val setMode: SetPermissionMode) : CommandKind
+    public data class Restart(val restart: loquilis.model.Restart) : CommandKind
+    public data class Fork(val fork: loquilis.model.Fork) : CommandKind
+    public data object Unknown : CommandKind
 }
 
-val AppCommand.kind: CommandKind
+public val AppCommand.kind: CommandKind
     get() = when {
-        interrupt != null -> CommandKind.Stop(interrupt)
+        interrupt != null -> CommandKind.Interrupt(interrupt)
         permission_decision != null -> CommandKind.Decide(permission_decision)
         set_model != null -> CommandKind.Model(set_model)
         set_permission_mode != null -> CommandKind.Mode(set_permission_mode)
-        restart != null -> CommandKind.Reboot(restart)
-        fork != null -> CommandKind.Branch(fork)
+        restart != null -> CommandKind.Restart(restart)
+        fork != null -> CommandKind.Fork(fork)
         else -> CommandKind.Unknown
     }
