@@ -1,0 +1,66 @@
+# A release: push a tag `v<version>` on a commit whose build.gradle.kts says that version (`loquilisVersion`).
+# Publishes the library modules to Maven Central as com.plusauri:loquilis-model, -agents, -store and -views
+# (each with its -jvm artifact), signed. The app is not published.
+#
+# The Central upload stops at "validated" in the Central Portal (central.sonatype.com → Deployments): a
+# person presses Publish there, or Drop. A version published on Central is permanent, so a fix is always the
+# next version.
+#
+# Run by hand (Actions → Release → Run workflow) it is a dry run: the Central upload only, for the version the
+# chosen branch's build says, to be inspected in the Portal and dropped (not published: Publish there makes it
+# permanent). Once that version is on Central, the Portal fails every component of the dry run with "already
+# exists". That is expected: the upload and the signing still ran, so drop it.
+#
+# Actions are pinned to commit SHAs (Dependabot keeps them current), since this job holds the signing key.
+#
+# Secrets, in the `release` environment only: MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD (a Central
+# Portal user token, today the one the ui-kit uses) and SIGNING_IN_MEMORY_KEY / SIGNING_IN_MEMORY_KEY_PASSWORD
+# (the release key, "Plusauri Releases", fingerprint 1D3AD54F1509F3748C778A7937E2D16D15C4D9F8, on
+# keyserver.ubuntu.com).
+#
+# The `release` environment needs a maintainer's approval before the job starts, and only a `v*` tag or
+# `main` may use it. Only admins may create, move or delete a `v*` tag (the "Release tags" ruleset).
+#
+# Linux is enough: every published target is the JVM.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Dry run to Central' || format('Publish {0}', github.ref_name) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tag matches the build's version
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          built="$(sed -n 's/^val loquilisVersion = "\(.*\)"$/\1/p' build.gradle.kts)"
+          tag="${GITHUB_REF_NAME#v}"
+          if [ -z "$built" ] || [ "$built" != "$tag" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match build.gradle.kts loquilisVersion \"$built\""
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Test
+        run: ./gradlew :loquilis-model:jvmTest :loquilis-agents:jvmTest :loquilis-store:jvmTest :loquilis-views:jvmTest :app:jvmTest
+      # The secrets reach this step only, not the tests above.
+      - name: Upload to Maven Central
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_IN_MEMORY_KEY_PASSWORD }}
+        run: ./gradlew publishToMavenCentral

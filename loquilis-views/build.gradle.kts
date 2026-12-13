@@ -4,7 +4,10 @@ plugins {
     kotlin("multiplatform")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.vanniktech.maven.publish")
 }
+
+description = "Loquilis views: Compose Desktop views over the conversation model (messages, tree, search, inspector) and a whole agent console to embed in your own app (Console, ConsoleWindow)."
 
 /**
  * The ui-kit release this build uses (Maven Central, `com.plusauri:ui-kit`; settings.gradle.kts). Raising it is

@@ -1,6 +1,9 @@
 plugins {
     kotlin("multiplatform")
+    id("com.vanniktech.maven.publish")
 }
+
+description = "Loquilis storage: a disk-backed SQLite library of agent conversations, paged on demand, with full-text search, export and import, and live chats that record as they run."
 
 kotlin {
     explicitApi()

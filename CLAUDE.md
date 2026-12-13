@@ -20,6 +20,8 @@ Loquilis is a desktop console and a Kotlin Multiplatform library (`loquilis`) fo
 
 `app/src/jvmMain/kotlin/loquilis/app/AppVersion.kt` is the one place the version is written. The maintainer raises `PATCH` and rewrites `LAST_CHANGE` with every change that reaches the window, so a person can tell which code they are looking at. The card appears on hover over the name at the top of the conversation list. An outside pull request leaves it alone; the maintainer bumps it on merge.
 
+The library's release version is a different number: `loquilisVersion` in `build.gradle.kts`, raised only in a commit that is tagged `v<version>` and released to Maven Central (README, "Releases").
+
 ## Commands
 
 Run from the repo root.

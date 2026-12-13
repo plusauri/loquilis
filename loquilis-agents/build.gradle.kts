@@ -1,6 +1,9 @@
 plugins {
     kotlin("multiplatform")
+    id("com.vanniktech.maven.publish")
 }
+
+description = "Loquilis agent adapters: a parser and a session for each agent (Claude Code, Grok, OpenCode over ACP, OpenAI-style local chat through Ollama), turning each agent's event stream into model entries."
 
 kotlin {
     explicitApi()

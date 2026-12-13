@@ -72,6 +72,28 @@ When Claude asks to use a tool and you answer "Always allow", Claude Code writes
 
 Loquilis is made by [Plusauri](https://www.plusauri.com), the makers of Tutilis.
 
+## Using the library
+
+The library is on Maven Central as `com.plusauri:loquilis-model`, `loquilis-agents`, `loquilis-store` and `loquilis-views`. Each depends on the one before it, so most consoles need only the views:
+
+```kotlin
+dependencies {
+    implementation("com.plusauri:loquilis-views:0.2.0")
+}
+```
+
+Reading it needs no account and no token: `mavenCentral()` is enough.
+
+## Releases
+
+1. Set `loquilisVersion` in `build.gradle.kts` to the new version, in the commit you mean to release. Versions are semver; while it is `0.x`, a minor bump may break callers.
+2. Tag that commit `v<version>` and push the tag. `.github/workflows/release.yml` checks that the tag matches the build, runs the tests, signs every file and uploads to Central. Its `release` environment waits for a maintainer's approval first.
+3. In the [Central Portal](https://central.sonatype.com) under **Deployments**, check the validated deployment and press **Publish**. A version on Central is permanent: it can never be removed or replaced, so a fix is the next version.
+
+Running the Release workflow by hand (**Actions → Release → Run workflow**) is a dry run: it uploads to Central only, so the deployment can be checked in the Portal and then dropped.
+
+Releases are signed with the key `Plusauri Releases` (fingerprint `1D3AD54F1509F3748C778A7937E2D16D15C4D9F8`, on `keyserver.ubuntu.com`).
+
 ## Licenses
 
 The code is MIT; see [LICENSE](LICENSE).
