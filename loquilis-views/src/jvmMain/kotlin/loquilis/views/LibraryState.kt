@@ -144,6 +144,12 @@ public class LibraryState(
     /** Whether a new conversation with [agent] needs a folder to work on. */
     public fun needsFolder(agent: String): Boolean = agents[agent]?.needsFolder ?: true
 
+    /**
+     * The folder a new conversation works in without asking, when the host has one: an embedding app's own
+     * workspace, set and kept current by the host. Null, the default, asks each time.
+     */
+    public var workFolder: Path? by mutableStateOf<Path?>(null)
+
     public var conversations: List<Conversation> by mutableStateOf(store.conversations(LISTED))
         private set
     public var current: ConversationState? by mutableStateOf(first?.let { ConversationState(store, it) })

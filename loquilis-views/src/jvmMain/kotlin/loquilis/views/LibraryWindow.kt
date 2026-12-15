@@ -13,6 +13,10 @@ import plusauri.ui.bleedEnd
 import plusauri.ui.ActionPill
 import plusauri.ui.ActionPillDensity
 import plusauri.ui.HoverTooltip
+import plusauri.ui.HoverDetailPopup
+import plusauri.ui.HoverFlightState
+import plusauri.ui.LocalHoverFlight
+import plusauri.ui.TableRowCardOptions
 import plusauri.ui.LabeledSlideToggle
 import plusauri.ui.PanelSide
 import plusauri.ui.SlideToggleDefaults
@@ -54,6 +58,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -286,13 +291,25 @@ private fun ConversationList(state: LibraryState, brand: Brand?, onNewConversati
         OfflineOnlySwitch(state)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             val list = rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize(), state = list) {
-                items(state.conversations, key = { it.id }) { conversation ->
-                    val asks by state.chat(conversation.id).asks.collectAsState()
-                    val showing = conversation.id == state.currentId
-                    val goes = remember(conversation) { state.dataGoes(conversation.id) }
-                    ConversationLine(conversation, showing, asks.isNotEmpty(), goes, { state.perform(ConsoleAction.DeleteConversation) }) {
-                        state.select(conversation.id)
+            // The table-row cards' flight state: a card reached for across other lines is not taken by them.
+            val flight = remember { HoverFlightState() }
+            CompositionLocalProvider(LocalHoverFlight provides flight) {
+                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                    items(state.conversations, key = { it.id }) { conversation ->
+                        val asks by state.chat(conversation.id).asks.collectAsState()
+                        val showing = conversation.id == state.currentId
+                        val goes = remember(conversation) { state.dataGoes(conversation.id) }
+                        HoverDetailPopup(
+                            detail = { ConversationFactsCard(state, conversation) },
+                            // No onClick: a click on the card is the reader copying from it, not choosing the conversation.
+                            // The kit's table-row card: beside the line, latching when the pointer rests so it can be reached,
+                            // copied and resized from its corner grip.
+                            options = TableRowCardOptions,
+                        ) {
+                            ConversationLine(conversation, showing, asks.isNotEmpty(), goes, { state.perform(ConsoleAction.DeleteConversation) }) {
+                                state.select(conversation.id)
+                            }
+                        }
                     }
                 }
             }

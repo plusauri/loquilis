@@ -223,6 +223,14 @@ public class SqliteStore private constructor(
     override fun rawCount(conversationId: String): Long =
         query("SELECT coalesce(max(last_seq), 0) FROM raw_event WHERE conversation_id = ?", conversationId) { it.next(); it.getLong(1) }
 
+    override fun size(conversationId: String): ConversationSize {
+        val raw = query("SELECT coalesce(sum(length(lines)), 0) FROM raw_event WHERE conversation_id = ?", conversationId) { it.next(); it.getLong(1) }
+        return query(
+            "SELECT coalesce(sum(length(body)), 0), coalesce(sum(CASE WHEN author = ? THEN length(body) ELSE 0 END), 0) FROM entry WHERE conversation_id = ?",
+            Author.AUTHOR_USER.value, conversationId,
+        ) { it.next(); ConversationSize(storedBytes = raw + it.getLong(1), userBytes = it.getLong(2)) }
+    }
+
     override fun raw(conversationId: String, seqs: LongRange): List<String> {
         data class Row(val first: Long, val encoding: Int, val lines: ByteArray)
         val rows = query(

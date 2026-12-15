@@ -44,7 +44,7 @@ if (showingConsole) ConsoleWindow(console.state, onCloseRequest = { showingConso
 console.close()   // stops the agents; close the store yourself
 ```
 
-The console changes nothing process-wide: no system properties, no Dock or taskbar, no shutdown hook. Pass your own `Preferences` node, agents, `Brand` or theme to make it your own (`doc/decisions/0002-bespoke-consoles.md`). The public API is explicit (`explicitApi()` in every library module), but it is not yet stable.
+The console changes nothing process-wide: no system properties, no Dock or taskbar, no shutdown hook. Pass your own `Preferences` node, agents, `Brand` or theme to make it your own (`doc/decisions/0002-bespoke-consoles.md`). An app with a workspace of its own sets `console.state.workFolder`, and new conversations start there without a folder dialog; `ConsoleWindow`'s `chooseFolder` decides what happens when there is none. The public API is explicit (`explicitApi()` in every library module), but it is not yet stable.
 
 ## Dependencies
 

@@ -42,6 +42,9 @@ public interface Store : BlobSink, AutoCloseable {
     public fun rawCount(conversationId: String): Long
     public fun raw(conversationId: String, seqs: LongRange): List<String>
 
+    /** Roughly how much [conversationId] holds ([ConversationSize]). */
+    public fun size(conversationId: String): ConversationSize
+
     public fun appendEntry(entry: Entry)
 
     /** Replaces an entry already appended. Its id and seq do not change. */
@@ -75,6 +78,14 @@ public interface Store : BlobSink, AutoCloseable {
         public const val MATCH_CLOSE: Char = '\u0002'
     }
 }
+
+/**
+ * Roughly how much a conversation holds, in bytes as the library keeps them. [storedBytes] is its records and its
+ * raw agent log, compressed where the store compresses; [userBytes] is the part of the records the person wrote,
+ * which is close to the length of what they typed. Pictures and files are left out: one can be shared between
+ * conversations.
+ */
+public data class ConversationSize(val storedBytes: Long, val userBytes: Long)
 
 /** The whole text of [content], from wherever it lives. */
 public fun Store.text(content: Content?): String =

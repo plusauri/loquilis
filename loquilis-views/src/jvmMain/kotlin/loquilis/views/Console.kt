@@ -74,6 +74,10 @@ public fun standardSetups(): Map<String, OllamaSetup> = mapOf("local" to OllamaS
  * The console in a window of its own, for a host that already runs a Compose application. [onCloseRequest] is the
  * host's: the Loquilis app ends there, and an embedding app only hides the window, leaving the console and its
  * agents running until it calls [Console.close].
+ *
+ * A new conversation with an agent that needs a folder starts in [LibraryState.workFolder] when the host set one.
+ * Otherwise [chooseFolder] runs: by default a folder dialog over this window. A host can do something else there,
+ * such as offer to set up its workspace, and return null to start nothing.
  */
 @Composable
 public fun ConsoleWindow(
@@ -85,11 +89,12 @@ public fun ConsoleWindow(
     windowState: WindowState = rememberWindowState(width = 1320.dp, height = 880.dp),
     keys: KeyBindings = DefaultKeys,
     theme: @Composable (content: @Composable () -> Unit) -> Unit = { ConsoleTheme(content = it) },
+    chooseFolder: FrameWindowScope.() -> Path? = { askForFolder() },
 ) {
     Window(onCloseRequest = onCloseRequest, state = windowState, title = title, icon = icon) {
         theme {
             LibraryWindow(state, brand, keys) { agent, model ->
-                val folder = if (state.needsFolder(agent)) chooseFolder() else Path.of("")
+                val folder = if (state.needsFolder(agent)) state.workFolder ?: chooseFolder() else Path.of("")
                 folder?.let { state.newConversation(it, agent, model) }
             }
         }
@@ -97,7 +102,7 @@ public fun ConsoleWindow(
 }
 
 /** Asks where an agent should work, over this window. A Mac's file dialog picks folders only while the property is set. */
-private fun FrameWindowScope.chooseFolder(): Path? {
+public fun FrameWindowScope.askForFolder(): Path? {
     System.setProperty("apple.awt.fileDialogForDirectories", "true")
     try {
         val dialog = FileDialog(window, "Where should the agent work?", FileDialog.LOAD)

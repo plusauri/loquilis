@@ -135,7 +135,10 @@ private fun AgentAbout(state: LibraryState, agent: String) {
         state.describe(agent).takeIf { it.isNotBlank() }?.let { Text(it, color = palette.ink, style = type.body) }
         DataGoesLine(goes, goes.words)
         Text(
-            if (state.needsFolder(agent)) "You choose the folder it works in next." else "It needs no folder.",
+            when {
+                !state.needsFolder(agent) -> "It needs no folder."
+                else -> state.workFolder?.let { "It works in ${it.fileName ?: it}." } ?: "You choose the folder it works in next."
+            },
             color = palette.muted,
             style = type.detail,
         )
