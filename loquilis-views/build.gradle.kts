@@ -14,7 +14,7 @@ description = "Loquilis views: Compose Desktop views over the conversation model
  * how a kit change reaches Loquilis: release the kit (a `v<version>` tag there), then change this line. A kit
  * checkout included from source (`PLUSAURI_UI_KIT_DIR`) wins over it.
  */
-val UI_KIT_VERSION = "0.7.0"
+val UI_KIT_VERSION = "0.8.0"
 
 kotlin {
     explicitApi()
