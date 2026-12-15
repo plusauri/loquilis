@@ -86,9 +86,16 @@ Reading it needs no account and no token: `mavenCentral()` is enough.
 
 ## Releases
 
-1. Set `loquilisVersion` in `build.gradle.kts` to the new version, in the commit you mean to release. Versions are semver; while it is `0.x`, a minor bump may break callers.
-2. Tag that commit `v<version>` and push the tag. `.github/workflows/release.yml` checks that the tag matches the build, runs the tests, signs every file and uploads to Central. Its `release` environment waits for a maintainer's approval first.
-3. In the [Central Portal](https://central.sonatype.com) under **Deployments**, check the validated deployment and press **Publish**. A version on Central is permanent: it can never be removed or replaced, so a fix is the next version.
+To release, from a clean `main` (feature work committed under its own messages):
+
+```
+scripts/release.sh <version>        # checks, and prints what --go would do
+scripts/release.sh <version> --go   # releases
+```
+
+`--go` sets `loquilisVersion` in `build.gradle.kts`, runs the tests, commits `release: <version>` and pushes, tags `v<version>` and pushes the tag, approves the run's `release` environment through the GitHub API (as the account `gh` is signed in with, one of the environment's reviewers), watches `.github/workflows/release.yml` (tag check, tests, then sign, upload and publish in one step), and waits until every artifact answers on repo1.maven.org, usually 10 to 30 minutes. No GitHub page and no Central Portal. Versions are semver; while it is `0.x`, a minor bump may break callers. A version on Central is permanent: it can never be removed or replaced, so a fix is the next version.
+
+If the run fails before the upload (a flaky test, say), the tag still stands: `scripts/release.sh <version> --rerun` re-runs the failed job, approves it, watches it and waits for Central.
 
 Running the Release workflow by hand (**Actions → Release → Run workflow**) is a dry run: it uploads to Central only, so the deployment can be checked in the Portal and then dropped.
 

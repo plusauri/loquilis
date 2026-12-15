@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# scripts/release.sh <version> [--go] — release Loquilis to Maven Central as com.plusauri:loquilis-model, -agents, -store and -views.
+# scripts/release.sh <version> [--go | --rerun] — release Loquilis to Maven Central as com.plusauri:loquilis-model, -agents, -store and -views.
 #
 # Dry run by default: checks the tree and Central, then prints what --go would do. With --go it does it
 # all from this terminal: no GitHub page, no Central Portal. The release environment still gates the
 # job; this script is the approval, given as the account gh is signed in with (one of the environment's
 # reviewers). The tag's run uploads and publishes in one step (publishAndReleaseToMavenCentral), so
 # nothing waits at "validated" in the Portal.
+#
+# --rerun: the tag is out but its run failed before the upload (a flaky test, say). It re-runs the failed
+# job, approves, watches and waits, as --go does, committing and tagging nothing.
 #
 # A version on Central is permanent: the local tests run before anything is pushed, and CI runs them
 # again before the upload.
@@ -23,16 +26,18 @@ ARTIFACTS=(loquilis-model loquilis-model-jvm loquilis-agents loquilis-agents-jvm
 # ---- Everything below is the same in ui-kit and loquilis; only the block above differs. ----
 
 go=false
+rerun=false
 version=""
 for arg in "$@"; do
   case "$arg" in
     --go) go=true ;;
+    --rerun) rerun=true ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; exit 0 ;;
     -*) echo "unknown flag: $arg" >&2; exit 2 ;;
     *) version="$arg" ;;
   esac
 done
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: scripts/release.sh <major.minor.patch> [--go]" >&2; exit 2; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: scripts/release.sh <major.minor.patch> [--go | --rerun]" >&2; exit 2; }
 
 root="$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)"
 tag="v$version"
@@ -40,6 +45,27 @@ say() { printf '\n▶ %s\n' "$*"; }
 fail() { printf '\n✗ %s\n' "$*" >&2; exit 1; }
 pom_url() { local a="$1"; echo "https://repo1.maven.org/maven2/${GROUP//.//}/$a/$version/$a-$version.pom"; }
 
+find_run() {
+  run=""
+  for _ in $(seq 1 60); do
+    run="$(gh run list -R "plusauri/$REPO" --workflow release.yml --event push --limit 10 \
+      --json databaseId,headBranch --jq ".[] | select(.headBranch == \"$tag\") | .databaseId" | head -1)"
+    [ -n "$run" ] && return 0; sleep 5
+  done
+  fail "no Release run found for $tag"
+}
+
+# --rerun: the tag is pushed but its run failed before the upload (a flaky test, say). Re-run the
+# failed job, then approve, watch and wait as --go does. Nothing is committed or tagged.
+if $rerun; then
+  git -C "$root" fetch --quiet --tags origin
+  git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "tag $tag does not exist: use --go"
+  find_run
+  say "Re-running the failed job of run $run"
+  gh run rerun "$run" -R "plusauri/$REPO" --failed
+fi
+
+if ! $rerun; then
 say "Checking $REPO before releasing $version"
 [ "$(git -C "$root" branch --show-current)" = main ] || fail "not on main"
 git -C "$root" fetch --quiet --tags origin main
@@ -84,13 +110,8 @@ git -C "$root" tag -a "$tag" -m "$REPO $version"
 git -C "$root" push -q origin "$tag"
 
 say "Finding the Release run for $tag"
-run=""
-for _ in $(seq 1 60); do
-  run="$(gh run list -R "plusauri/$REPO" --workflow release.yml --event push --limit 10 \
-    --json databaseId,headBranch --jq ".[] | select(.headBranch == \"$tag\") | .databaseId" | head -1)"
-  [ -n "$run" ] && break; sleep 5
-done
-[ -n "$run" ] || fail "no Release run appeared for $tag"
+find_run
+fi
 echo "  run $run: https://github.com/plusauri/$REPO/actions/runs/$run"
 
 say "Approving the release environment"
