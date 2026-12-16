@@ -137,12 +137,24 @@ public fun LibraryWindow(
             .focusable(),
     ) {
         LaunchedEffect(state.newConversationAsked) { if (state.newConversationAsked > 0) state.startChoosing() }
-        Library(state, brand) { state.startChoosing() }
+        Library(state, brand, onStart = create) { state.startChoosing() }
         if (state.choosingAgent != null) NewConversationCard(state) { agent -> create(agent) }
         state.setup?.let { setup ->
             SetupPanel(setup, onClose = { state.setup = null }, onBack = { state.backToChoosing(setup.agent) }) { model ->
                 state.setup = null
                 onNewConversation(setup.agent, model)
+            }
+        }
+        state.notReady?.let { agent ->
+            NotReadyDialog(state, agent, onClose = { state.notReady = null }) { ready ->
+                state.notReady = null
+                create(ready)
+            }
+        }
+        if (state.showingAgents) {
+            AgentsDialog(state, onClose = { state.showingAgents = false }) { agent ->
+                state.showingAgents = false
+                create(agent)
             }
         }
         if (state.showingSettings) SettingsCard(state) { state.showingSettings = false }
@@ -228,7 +240,7 @@ private fun ConfirmDelete(conversation: Conversation, onCancel: () -> Unit, onDe
 }
 
 @Composable
-private fun Library(state: LibraryState, brand: Brand?, onNewConversation: () -> Unit) {
+private fun Library(state: LibraryState, brand: Brand?, onStart: (agent: String) -> Unit, onNewConversation: () -> Unit) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxSize().background(palette.page)) {
         if (state.listPanel.shown) {
@@ -238,8 +250,12 @@ private fun Library(state: LibraryState, brand: Brand?, onNewConversation: () ->
         val showing = state.current
         val id = state.currentId
         if (showing == null || id == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Start a conversation to talk to an agent.", color = palette.muted, style = type.reading)
+            // No conversation showing: getting started, which is also what a newcomer sees first. It steps aside while a
+            // dialog is open, so the dialog's choices are the only ones on screen and the cards stop looking meanwhile.
+            if (!state.dialogOpen) {
+                FadingScrollColumn(Modifier.fillMaxSize().padding(28.dp), fadeColor = palette.page, scrollbar = true) {
+                    GetStarted(state, onStart)
+                }
             }
         } else {
             key(id) { Follow(state, showing, id) }
@@ -316,7 +332,10 @@ private fun ConversationList(state: LibraryState, brand: Brand?, onNewConversati
             VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
-        ActionPill("Settings", ActionKind.Go, onClick = { state.showingSettings = true }, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionPill("Agents", ActionKind.Go, onClick = { state.showingAgents = true })
+            ActionPill("Settings", ActionKind.Go, onClick = { state.showingSettings = true })
+        }
     }
 }
 

@@ -97,7 +97,8 @@ public class ProcessSession(
     private var turnRunning = false
     private var closing = false
 
-    private val process: Process = ProcessBuilder(commandLine).directory(workingDir).apply { environment().putAll(environment) }.start()
+    // Found as a terminal would find it, so a packaged app reaches an agent installed under the home folder.
+    private val process: Process = CommandPath.process(commandLine).directory(workingDir).apply { environment().putAll(environment) }.start()
 
     private val stdin: BufferedWriter = process.outputStream.bufferedWriter()
 

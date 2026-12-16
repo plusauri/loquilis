@@ -30,7 +30,7 @@ class SettingsCardTest {
     private val kept = mutableListOf<ConsoleSettings>()
 
     private fun ComposeUiTest.open(): LibraryState {
-        val state = LibraryState(store, mapOf("claude" to ClaudeAgent(env = emptyMap()), "grok" to GrokAgent()), onSettings = { kept += it }, networks = { emptyList() })
+        val state = LibraryState(store, mapOf("claude" to ready(ClaudeAgent(env = emptyMap())), "grok" to ready(GrokAgent())), onSettings = { kept += it }, networks = { emptyList() })
         setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> } } }
         waitForIdle()
         return state

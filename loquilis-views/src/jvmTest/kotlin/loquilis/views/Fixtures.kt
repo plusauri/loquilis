@@ -17,6 +17,8 @@ import loquilis.model.Notice
 import loquilis.model.TextRole
 import loquilis.model.UserMessage
 import loquilis.model.Visibility
+import loquilis.store.Agent
+import loquilis.store.AgentReadiness
 import loquilis.store.SqliteStore
 import loquilis.store.Store
 import loquilis.store.forEachEntry
@@ -64,4 +66,12 @@ fun Store.writeConversation(title: String, turns: Int, before: Int = 0, say: (In
         }
     }
     return id
+}
+
+/**
+ * [agent], ready whatever this computer has installed: the real agents' readiness runs their tools, which a test
+ * machine may or may not have. Everything else is [agent]'s own.
+ */
+fun ready(agent: Agent): Agent = object : Agent by agent {
+    override fun readiness(): AgentReadiness = AgentReadiness.Ready()
 }

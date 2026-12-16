@@ -28,6 +28,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import loquilis.model.Conversation
 import loquilis.store.Agent
+import loquilis.store.AgentReadiness
 import loquilis.store.ClaudeAgent
 import loquilis.store.DataGoes
 import loquilis.store.SqliteStore
@@ -62,12 +63,18 @@ class LibraryWindowTest {
         return state
     }
 
-    /** The one button opens the card, and Create starts the conversation with no name. */
+    /**
+     * The one button opens the card, and Create starts the conversation with no name. Create looks at the agent off
+     * the UI thread first, so the conversation arrives a moment later: wait for its Send button, or for the not-ready
+     * card when the agent is not ready.
+     */
     private fun ComposeUiTest.startConversation() {
         onNodeWithText("New conversation…").performClick()
         waitForIdle()
         onNodeWithText("Create").performClick()
-        waitForIdle()
+        waitUntil(timeoutMillis = 30_000) {
+            onAllNodesWithText("Send").fetchSemanticsNodes().isNotEmpty() || onAllNodesWithText("is not ready yet", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     // Waits on what is shown, not on time. The limit only bounds a failure: a cold CI runner has taken longer
@@ -88,7 +95,7 @@ class LibraryWindowTest {
 
     @Test fun aConversationStartsSendsAndAnswersInTheWindow() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
-        showing("Start a conversation to talk to an agent.")
+        showing("Choose an agent to start")
         startConversation()
         waitForIdle()
         write("Tell me about plovers")
@@ -116,7 +123,7 @@ class LibraryWindowTest {
     }
 
     @Test fun aFailureSaysWhyAndGivesTheMessageBack() = runDesktopComposeUiTest(1100, 700) {
-        val state = open(ClaudeAgent(command = listOf(dir.resolve("no-such-program").toString())))
+        val state = open(ready(ClaudeAgent(command = listOf(dir.resolve("no-such-program").toString()))))
         startConversation()
         waitForIdle()
         write("Hello there")
@@ -347,7 +354,7 @@ class LibraryWindowTest {
         state.perform(ConsoleAction.DeleteConversation)
         waitForIdle()
         onAllNodesWithText("Delete")[1].performClick()
-        showing("Start a conversation to talk to an agent.")
+        showing("Choose an agent to start")
         assertNull(state.currentId)
         state.close()
     }
@@ -458,6 +465,51 @@ class LibraryWindowTest {
 
         showing("Offline only is on, and this conversation is sent to Anthropic.")
         assertEquals(listOf(true), kept.map { it.offlineOnly })
+        state.close()
+    }
+
+    private fun waiting(readiness: AgentReadiness): Agent = object : Agent by answers {
+        override fun readiness() = readiness
+    }
+
+    @Test fun gettingStartedShowsEachAgentsNextStep() = runDesktopComposeUiTest(1300, 800) {
+        val missing = AgentReadiness.NotInstalled("Claude Code", "https://example.invalid/install", "curl -fsSL https://example.invalid/install.sh | bash")
+        // A sign-in that waits, as a real one waits on the browser.
+        val signedOut = AgentReadiness.SignedOut(listOf("/bin/sh", "-c", "echo 'Open https://example.invalid/device'; sleep 30"), "Not signed in to xAI")
+        val state = LibraryState(store, mapOf("claude" to waiting(missing), "grok" to waiting(signedOut), "local" to answers))
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        showing("Choose an agent to start")
+        showing("Not installed")
+        showing("curl -fsSL https://example.invalid/install.sh | bash")
+        showing("Open install page")
+        showing("More agents")
+        showing("Local chat")
+        shot("get-started")
+        onNodeWithText("Sign in").performClick()
+        showing("Finish signing in in your browser. This card notices when you have.")
+        showing("Open https://example.invalid/device")
+        assertTrue(state.checks.signingIn["grok"]!!.running)
+        state.close()
+        assertTrue(state.checks.signingIn.isEmpty(), "closing the console ends a sign-in under way")
+    }
+
+    @Test fun aConversationIsNotStartedWithAnAgentThatIsNotReady() = runDesktopComposeUiTest(1100, 700) {
+        val missing = AgentReadiness.NotInstalled("Claude Code", "https://example.invalid/install", null)
+        val state = LibraryState(store, mapOf("claude" to waiting(missing)))
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        startConversation()
+        showing("Claude is not ready yet")
+        assertEquals(0, store.conversations(10).size, "nothing started")
+        shot("not-ready")
+        state.close()
+    }
+
+    @Test fun aReadyAgentsCardStartsAConversation() = runDesktopComposeUiTest(1300, 800) {
+        val state = LibraryState(store, mapOf("claude" to waiting(AgentReadiness.Ready("Signed in with a Claude subscription"))))
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
+        showing("Signed in with a Claude subscription")
+        onNodeWithText("Start").performClick()
+        waitUntil(timeoutMillis = 30_000) { state.currentId != null }
         state.close()
     }
 }

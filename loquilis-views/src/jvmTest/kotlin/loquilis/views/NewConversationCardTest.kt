@@ -40,7 +40,7 @@ class NewConversationCardTest {
     private val started = mutableListOf<String>()
 
     private fun ComposeUiTest.open(): LibraryState {
-        val state = LibraryState(store, mapOf("claude" to ClaudeAgent(env = emptyMap()), "grok" to GrokAgent()), onSettings = { kept += it }, networks = { emptyList() })
+        val state = LibraryState(store, mapOf("claude" to ready(ClaudeAgent(env = emptyMap())), "grok" to ready(GrokAgent())), onSettings = { kept += it }, networks = { emptyList() })
         setContent { ConsoleTheme { LibraryWindow(state) { agent, _ -> started += agent } } }
         waitForIdle()
         return state
@@ -68,7 +68,7 @@ class NewConversationCardTest {
         assertEquals(0, count("Anthropic's coding agent"))
 
         onNodeWithText("Create").performClick()
-        waitForIdle()
+        waitUntil(timeoutMillis = 30_000) { started.isNotEmpty() }
         assertEquals(listOf("grok"), started)
         assertNull(state.choosingAgent)
     }
@@ -87,7 +87,7 @@ class NewConversationCardTest {
         onNodeWithText("New conversation…").performClick()
         waitForIdle()
         topRoot().performKeyInput { pressKey(Key.Enter) }
-        waitForIdle()
+        waitUntil(timeoutMillis = 30_000) { started.isNotEmpty() }
         assertEquals(listOf("claude"), started)
     }
 
@@ -113,7 +113,7 @@ class NewConversationCardTest {
     }
 
     @Test fun aNameGivenAtCreationIsKeptAndABlankOneWaitsForTheFirstMessage() = runDesktopComposeUiTest(1100, 760) {
-        val state = LibraryState(store, mapOf("claude" to ClaudeAgent(env = emptyMap()), "grok" to GrokAgent()), networks = { emptyList() })
+        val state = LibraryState(store, mapOf("claude" to ready(ClaudeAgent(env = emptyMap())), "grok" to ready(GrokAgent())), networks = { emptyList() })
         setContent { ConsoleTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
         waitForIdle()
 
@@ -122,14 +122,15 @@ class NewConversationCardTest {
         onNode(hasSetTextAction()).performTextInput("Plover notes")
         shot("new-conversation-named")
         topRoot().performKeyInput { pressKey(Key.Enter) }
-        waitForIdle()
+        waitUntil(timeoutMillis = 30_000) { state.currentId != null }
         assertEquals("Plover notes", store.conversation(state.currentId!!)!!.title)
 
         onNodeWithText("New conversation…").performClick()
         waitForIdle()
         assertEquals("", state.newName, "the card opens blank")
+        val first = state.currentId
         onNodeWithText("Create").performClick()
-        waitForIdle()
+        waitUntil(timeoutMillis = 30_000) { state.currentId != first }
         assertEquals("", store.conversation(state.currentId!!)!!.title, "left for the first message to name")
     }
 }

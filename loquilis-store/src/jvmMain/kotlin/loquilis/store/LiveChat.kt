@@ -1,5 +1,7 @@
 package loquilis.store
 
+import loquilis.agents.CommandPath
+
 import loquilis.agents.ChatMessage
 import loquilis.agents.HttpChatSession
 import loquilis.agents.Ollama
@@ -67,6 +69,13 @@ public interface Agent {
     /** Whether its model has to call tools, which only some local models can. */
     public val modelNeedsTools: Boolean get() = false
 
+    /**
+     * Whether it can start here, or the one thing missing, such as its tool or a sign-in. It may run the tool's own
+     * status command, so call it off the UI thread. The default is ready: an agent that needs nothing says nothing.
+     * A model to run on is not part of this; that is the setup a host hands the console beside the agent.
+     */
+    public fun readiness(): AgentReadiness = AgentReadiness.Ready()
+
     /** Lets go of what the agent holds beyond its sessions, such as a model in memory, as the console closes. */
     public fun close() {}
 }
@@ -121,17 +130,43 @@ public class ClaudeAgent(
             command = command,
         )
 
+    /** Installed, then signed in: an API key in the environment, or what `claude auth status` reports. */
+    override fun readiness(): AgentReadiness {
+        val found = CommandPath.find(command.first())
+            ?: return AgentReadiness.NotInstalled("Claude Code", CLAUDE_PAGE, installLine(CLAUDE_UNIX, CLAUDE_WINDOWS))
+        if (!env["ANTHROPIC_API_KEY"].isNullOrBlank()) return AgentReadiness.Ready("Uses the API key in ANTHROPIC_API_KEY")
+        if (REDIRECTS.any { !env[it].isNullOrBlank() }) return AgentReadiness.Ready("Set up to use another provider")
+        val status = CommandPath.output(listOf(found.path, "auth", "status")) ?: return AgentReadiness.Ready("Installed")
+        return claudeReadiness(status, listOf(found.path, "auth", "login"))
+    }
+
     private companion object {
         val REDIRECTS = listOf("ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
+        const val CLAUDE_PAGE = "https://code.claude.com/docs/en/setup"
+        const val CLAUDE_UNIX = "curl -fsSL https://claude.ai/install.sh | bash"
+        const val CLAUDE_WINDOWS = "irm https://claude.ai/install.ps1 | iex"
     }
 }
 
 /** `grok`, in its one-process-per-conversation form. A conversation carries on through its session id. */
-public class GrokAgent(private val command: List<String> = listOf("grok")) : Agent {
+public class GrokAgent(
+    private val command: List<String> = listOf("grok"),
+    private val env: Map<String, String> = System.getenv(),
+    /** Where Grok keeps its sign-in; present once someone has signed in. */
+    private val credentials: java.io.File = java.io.File(System.getProperty("user.home"), ".grok/auth.json"),
+) : Agent {
     override val description: String =
         "Grok, xAI's coding agent, run from its own command line. It works in a folder you choose, reading and changing files there."
 
     override fun dataGoes(conversation: Conversation?): DataGoes = DataGoes.ToCompany("xAI")
+
+    /** Installed, then signed in: Grok has no status command, so its saved sign-in or an API key stands for one. */
+    override fun readiness(): AgentReadiness {
+        val found = CommandPath.find(command.first())
+            ?: return AgentReadiness.NotInstalled("Grok Build", "https://x.ai/cli", installLine("curl -fsSL https://x.ai/cli/install.sh | bash", null))
+        return if (credentials.isFile || !env["XAI_API_KEY"].isNullOrBlank()) AgentReadiness.Ready("Signed in")
+        else AgentReadiness.SignedOut(listOf(found.path, "login", "--oauth"), "Not signed in to xAI")
+    }
 
     override fun parser(conversationId: String, blobs: BlobSink, newId: () -> String): AgentParser =
         AcpParser(conversationId, ContentFactory(blobs), newId)
@@ -160,6 +195,11 @@ public class OpenCodeAgent(
         "OpenCode, an open-source coding agent, with a model that runs on this computer through Ollama. It works in a folder you choose, and its tools reach the network only when you allow them."
 
     override val modelNeedsTools: Boolean = true
+
+    /** Installed is enough here: its model is the Ollama setup's, and it needs no account to use one. */
+    override fun readiness(): AgentReadiness =
+        if (CommandPath.find(command.first()) != null) AgentReadiness.Ready("Installed")
+        else AgentReadiness.NotInstalled("OpenCode", "https://opencode.ai/docs", installLine("curl -fsSL https://opencode.ai/v2/install | bash", null))
 
     private val used = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 

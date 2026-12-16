@@ -14,6 +14,7 @@ import java.nio.file.Path
 import loquilis.agents.OllamaSetup
 import loquilis.model.Conversation
 import loquilis.store.Agent
+import loquilis.store.AgentReadiness
 import loquilis.store.DataGoes
 import loquilis.store.LiveChat
 import loquilis.store.modelInUse
@@ -41,6 +42,8 @@ public class LibraryState(
     /** This computer's memory and free disk, which decide the models a setup suggests. */
     private val memoryGb: () -> Double = OllamaSetup::installedMemoryGb,
     private val freeDiskGb: () -> Double = OllamaSetup::freeDiskGb,
+    /** The agents a newcomer is offered first, side by side; the rest show under "More agents". */
+    private val featured: List<String> = FEATURED_AGENTS,
 ) {
     /** One agent, under the name `claude`: a shorthand for tests, which a console never needs. */
     internal constructor(store: Store, agent: Agent, first: String? = null, now: () -> Instant = { java.time.Instant.now() }) :
@@ -54,6 +57,25 @@ public class LibraryState(
         settings = changed
         onSettings(changed)
     }
+
+    /** What each agent needs before it can start here, and the sign-ins under way. */
+    public val checks: AgentChecks = AgentChecks(agents, setups)
+
+    /** The agents offered first, in [featured]'s order, of those this console offers and shows. */
+    public val featuredAgents: List<String> get() = featured.filter { it in agentNames }
+
+    /** The other agents this console shows, offered under "More agents". */
+    public val moreAgents: List<String> get() = agentNames.filter { it !in featured }
+
+    /** The agent whose card shows because a conversation was asked of it before it was ready, or null. */
+    public var notReady: String? by mutableStateOf<String?>(null)
+
+    /** Whether the agents card, every agent and what it still needs, is showing. */
+    public var showingAgents: Boolean by mutableStateOf(false)
+
+    /** Whether any of the console's dialogs is showing. */
+    public val dialogOpen: Boolean
+        get() = choosingAgent != null || setup != null || notReady != null || showingAgents || showingSettings || renaming != null || deleting != null
 
     /** Whether the settings card is showing. */
     public var showingSettings: Boolean by mutableStateOf(false)
@@ -161,10 +183,15 @@ public class LibraryState(
     public var setup: SetupState? by mutableStateOf<SetupState?>(null)
 
     /**
-     * Whether [agent] can start a conversation now. One with a setup always shows it, which is also where
-     * its model is chosen, and says no.
+     * Whether [agent] can start a conversation now. One that is not ready (its tool missing, or signed out) shows
+     * what it needs and says no. One with a setup always shows it, which is also where its model is chosen, and
+     * says no.
      */
     public suspend fun prepare(agent: String): Boolean {
+        if (checks.check(agent) !is AgentReadiness.Ready) {
+            notReady = agent
+            return false
+        }
         val needed = setups[agent] ?: return true
         val shown = SetupState(agent, needed, memoryGb = memoryGb(), freeDiskGb = freeDiskGb, lastUsed = lastModel(agent), offlineOnly = offlineOnly, toolsOnly = agents[agent]?.modelNeedsTools == true)
         setup = shown
@@ -303,6 +330,7 @@ public class LibraryState(
 
     /** Stops every agent and waits for what they produced to reach the disk. */
     public fun close() {
+        checks.close()
         synchronized(chats) { chats.values.toList() }.forEach(LiveChat::stop)
         agents.values.forEach(Agent::close)
     }
@@ -314,5 +342,8 @@ public class LibraryState(
 
 internal const val NEW_CONVERSATION = "New conversation"
 private const val DEFAULT_AGENT = "claude"
+
+/** Claude and the two that run free on a model on this computer, side by side (owner, 2026-12-16). */
+public val FEATURED_AGENTS: List<String> = listOf("claude", "local", "opencode")
 
 internal val Conversation.shownTitle: String get() = title.ifEmpty { NEW_CONVERSATION }

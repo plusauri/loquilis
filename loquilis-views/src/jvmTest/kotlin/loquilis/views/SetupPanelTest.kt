@@ -166,7 +166,7 @@ class SetupPanelTest {
             exchange.sendResponseHeaders(200, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
-        val state = LibraryState(store, mapOf("opencode" to OpenCodeAgent(ollamaUrl = url)), setups = mapOf("opencode" to OllamaSetup(url, emptyList())))
+        val state = LibraryState(store, mapOf("opencode" to ready(OpenCodeAgent(ollamaUrl = url))), setups = mapOf("opencode" to OllamaSetup(url, emptyList())))
         setContent { ConsoleTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
         startConversation()
         showing("only models that can use them are listed")

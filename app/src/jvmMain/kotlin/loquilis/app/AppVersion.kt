@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 29
-    const val LAST_CHANGE = "Conversation card: a click on it no longer switches conversation"
+    private const val PATCH = 30
+    const val LAST_CHANGE = "Get started: Claude, Local chat and OpenCode side by side, each with its next step; agents found from a Finder launch"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 
