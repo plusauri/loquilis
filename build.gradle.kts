@@ -19,7 +19,7 @@ plugins {
  * This is the library's number. The window's own number, for "which build am I looking at", is
  * `app/.../AppVersion.kt`.
  */
-val loquilisVersion = "0.3.0"
+val loquilisVersion = "0.3.1"
 
 allprojects {
     group = "com.plusauri"
