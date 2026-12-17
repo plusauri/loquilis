@@ -1,5 +1,7 @@
 package loquilis.agents
 
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.condition.DisabledOnOs
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -17,6 +19,7 @@ import loquilis.model.EntryState
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 
 /** The process side, with a shell script standing in for `claude`. */
+@DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 class ClaudeLiveSessionTest {
     private val dir: File = Files.createTempDirectory("loquilis-session").toFile().also { it.deleteOnExit() }
 

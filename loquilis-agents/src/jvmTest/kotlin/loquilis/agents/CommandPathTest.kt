@@ -1,5 +1,8 @@
 package loquilis.agents
 
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.EnabledOnOs
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -17,6 +20,7 @@ class CommandPathTest {
         setExecutable(true)
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "a Unix PATH and sh scripts")
     @Test fun theSearchIsTheGivenPathThenTheLoginShellsThenTheInstallersFolders() {
         val nvmOld = File(home, ".nvm/versions/node/v20.1.0/bin").apply { mkdirs() }
         val nvmNew = File(home, ".nvm/versions/node/v24.13.1/bin").apply { mkdirs() }
@@ -38,6 +42,20 @@ class CommandPathTest {
         assertNull(CommandPath.find(File(home, "missing").path, emptyList()))
     }
 
+    @Test fun onWindowsNpmsGlobalFolderIsSearched() {
+        val appData = File(home, "AppData/Roaming")
+        assertTrue(File(appData, "npm") in CommandPath.build(null, null, home, appData.path), "npm install -g puts claude.cmd there")
+        assertTrue(CommandPath.build(null, null, home).none { it.name == "npm" }, "and nowhere else asks for it")
+    }
+
+    @EnabledOnOs(OS.WINDOWS)
+    @Test fun onWindowsABatchFilesOutputIsKeptOnlyWhenItSucceeds() {
+        val ok = File(home, "o").apply { mkdirs() }.let { File(it, "ok.cmd") }.apply { writeText("@echo hi\r\n") }
+        assertEquals("hi", CommandPath.output(listOf(ok.path))?.trim())
+        val fails = File(home, "o/fails.cmd").apply { writeText("@echo no\r\n@exit /b 3\r\n") }
+        assertNull(CommandPath.output(listOf(fails.path)))
+    }
+
     @Test fun onWindowsACommandIsFoundUnderItsExecutableNames() {
         val dir = File(home, "w")
         val found = tool(dir, "opencode.cmd")
@@ -45,6 +63,7 @@ class CommandPathTest {
         assertNull(CommandPath.find("opencode", listOf(dir), onWindows = false))
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "a Unix PATH and sh scripts")
     @Test fun theLoginShellsPathIsReadPastWhatItsStartupFilesPrint() {
         val shell = File(home, "noisy-shell").apply {
             writeText("#!/bin/sh\necho 'Welcome back'\nPATH=/from/login:/usr/bin\nexport PATH\nshift\n/bin/sh -c \"\$1\"\n")
@@ -54,6 +73,7 @@ class CommandPathTest {
         assertNull(CommandPath.loginShellPath(File(home, "no-such-shell").path), "a shell that will not start gives nothing")
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "a Unix PATH and sh scripts")
     @Test fun aCommandsOutputIsKeptOnlyWhenItSucceeds() {
         val ok = tool(File(home, "o"), "ok")
         assertNotNull(CommandPath.output(listOf(ok.path))).also { assertEquals("hi\n", it) }

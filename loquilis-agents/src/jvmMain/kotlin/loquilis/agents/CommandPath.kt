@@ -18,7 +18,7 @@ public object CommandPath {
     private val windows: Boolean = System.getProperty("os.name").startsWith("Windows")
 
     /** The folders searched, in order, without repeats. Read once, on first use. */
-    public val search: List<File> by lazy { build(System.getenv("PATH"), loginShellPath(), home) }
+    public val search: List<File> by lazy { build(System.getenv("PATH"), loginShellPath(), home, System.getenv("APPDATA").takeIf { windows }) }
 
     /** [name] as a file to run: itself when it is a path, otherwise the first match in [path]. Null when none. */
     public fun find(name: String, path: List<File> = search, onWindows: Boolean = windows): File? {
@@ -61,14 +61,16 @@ public object CommandPath {
 
     /**
      * The search: [given], then [login], then the installers' folders under [home], each folder once. Node version
-     * managers' folders come newest version first.
+     * managers' folders come newest version first. On Windows, [appData] adds npm's global folder, where
+     * `npm install -g` puts `claude.cmd` and `opencode.cmd`.
      */
-    internal fun build(given: String?, login: String?, home: File): List<File> {
+    internal fun build(given: String?, login: String?, home: File, appData: String? = null): List<File> {
         val split = { path: String? -> path.orEmpty().split(File.pathSeparator).filter(String::isNotBlank).map(::File) }
         val nvm = File(home, ".nvm/versions/node").listFiles().orEmpty().sortedByDescending { it.name }.map { File(it, "bin") }
         val installers = listOf(".local/bin", ".claude/local", ".grok/bin", ".opencode/bin", ".bun/bin", ".npm-global/bin").map { File(home, it) }
         val system = listOf("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin").map(::File)
-        return (split(given) + split(login) + installers + nvm + system).distinctBy { it.path }
+        val npmOnWindows = listOfNotNull(appData?.let { File(it, "npm") })
+        return (split(given) + split(login) + installers + npmOnWindows + nvm + system).distinctBy { it.path }
     }
 
     /**

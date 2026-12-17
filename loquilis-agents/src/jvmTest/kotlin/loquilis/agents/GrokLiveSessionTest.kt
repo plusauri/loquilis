@@ -1,5 +1,7 @@
 package loquilis.agents
 
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.condition.DisabledOnOs
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -14,6 +16,7 @@ import loquilis.core.ContentFactory
 import loquilis.core.kind
 import loquilis.model.Decision
 
+@DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 class GrokLiveSessionTest {
     private val dir: File = Files.createTempDirectory("grok-session").toFile()
     private val stdin = File(dir, "stdin")

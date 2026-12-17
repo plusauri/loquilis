@@ -1,5 +1,7 @@
 package loquilis.agents
 
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.condition.DisabledOnOs
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -104,6 +106,7 @@ class OpenCodeTest {
         assertEquals("OpenCode could not use ollama/gemma4:e2b: unknown model", refused.refused)
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
     @Test fun theProcessIsToldToAskFirstAndToKeepToLocalModels() {
         val dir = Files.createTempDirectory("opencode").toFile()
         val seen = File(dir, "seen")

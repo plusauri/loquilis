@@ -27,22 +27,25 @@ class OllamaSetupTest {
 
     @Test fun eachSystemLooksWhereItsInstallerPutsOllama() {
         val mac = OllamaSetup.placesFor("Mac OS X", "/Users/a", null).map { it.path }
-        assertTrue("/Applications/Ollama.app" in mac && "/opt/homebrew/bin/ollama" in mac, "$mac")
+        assertTrue(File("/Applications/Ollama.app").path in mac && File("/opt/homebrew/bin/ollama").path in mac, "$mac")
         val windows = OllamaSetup.placesFor("Windows 11", "C:/Users/a", "C:/Users/a/AppData/Local")
         assertEquals(listOf("ollama app.exe", "ollama.exe"), windows.map { it.name })
         assertEquals(listOf("Programs", "Ollama"), windows.first().parentFile.let { listOf(it.parentFile.name, it.name) })
         assertEquals("Local", OllamaSetup.placesFor("Windows 11", "C:/Users/a", null).first().parentFile.parentFile.parentFile.name)
-        assertEquals(listOf("/usr/local/bin/ollama", "/usr/bin/ollama"), OllamaSetup.placesFor("Linux", "/home/a", null).map { it.path })
+        assertEquals(listOf(File("/usr/local/bin/ollama"), File("/usr/bin/ollama")), OllamaSetup.placesFor("Linux", "/home/a", null))
     }
 
     @Test fun eachSystemStartsOllamaItsOwnWay() {
-        assertEquals(listOf("open", "-g", "-a", "/Applications/Ollama.app"), OllamaSetup.launchFor("Mac OS X", File("/Applications/Ollama.app")))
-        assertEquals(listOf("/opt/homebrew/bin/ollama", "serve"), OllamaSetup.launchFor("Mac OS X", File("/opt/homebrew/bin/ollama")))
+        val app = File("/Applications/Ollama.app")
+        assertEquals(listOf("open", "-g", "-a", app.path), OllamaSetup.launchFor("Mac OS X", app))
+        val brew = File("/opt/homebrew/bin/ollama")
+        assertEquals(listOf(brew.path, "serve"), OllamaSetup.launchFor("Mac OS X", brew))
         val tray = File(File("Ollama"), "ollama app.exe")
         assertEquals(listOf(tray.path), OllamaSetup.launchFor("Windows 11", tray), "the tray app starts its own runner")
         val cli = File(File("Ollama"), "ollama.exe")
         assertEquals(listOf(cli.path, "serve"), OllamaSetup.launchFor("Windows 11", cli))
-        assertEquals(listOf("/usr/bin/ollama", "serve"), OllamaSetup.launchFor("Linux", File("/usr/bin/ollama")))
+        val linux = File("/usr/bin/ollama")
+        assertEquals(listOf(linux.path, "serve"), OllamaSetup.launchFor("Linux", linux))
         assertEquals(null, OllamaSetup.launchFor("Linux", null), "with nothing installed nothing starts")
     }
 
