@@ -156,9 +156,9 @@ internal fun AgentCard(state: LibraryState, agent: String, onStart: (agent: Stri
     val ready = readiness is AgentReadiness.Ready
     val open = state.onOpenModel(agent)
     val shape = RoundedCornerShape(if (open) 18.dp else 10.dp)
-    // Under the pointer a card answers, and holds that look until the pointer leaves. An open card lifts: a
-    // shadow under it and a deeper green edge (its wash stays, so the change reads as raised, not recolored). An
-    // account card's line thickens and takes a faint tint. Eased, so moving across the row is not a flicker.
+    // Under the pointer a card lifts, and holds that until the pointer leaves: a shadow under every card, an open
+    // card's edge in a deeper green (its wash stays, so it reads as raised, not recolored), an account card's line
+    // thicker with a faint tint. Eased, so moving across the row is not a flicker.
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     val wash by animateColorAsState(
@@ -176,11 +176,11 @@ internal fun AgentCard(state: LibraryState, agent: String, onStart: (agent: Stri
         },
     )
     val edgeWidth by animateDpAsState(if (hovered) 2.dp else 1.dp)
-    val lift by animateDpAsState(if (hovered && open) 8.dp else 0.dp)
+    val lift by animateDpAsState(if (hovered) 8.dp else 0.dp)
     Column(
         // The page color under the wash, so the lifted shadow stays outside the card rather than showing through it.
         modifier.shadow(lift, shape, clip = false).clip(shape).hoverable(hover)
-            .then(if (open) Modifier.background(palette.page, shape) else Modifier).background(wash, shape)
+            .background(palette.page, shape).background(wash, shape)
             .border(edgeWidth, edge, shape)
             .padding(if (open) 16.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

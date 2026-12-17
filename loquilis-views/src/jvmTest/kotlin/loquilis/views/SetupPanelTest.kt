@@ -126,6 +126,10 @@ class SetupPanelTest {
         mainClock.advanceTimeBy(1_000)
         waitForIdle()
         shot("new-conversation-open-hover")
+        onNodeWithText("Your account").performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        shot("new-conversation-account-hover")
         state.close()
     }
 

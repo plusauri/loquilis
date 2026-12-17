@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 33
-    const val LAST_CHANGE = "Open-model cards lift under the pointer (shadow, deeper edge); ConsoleWindow can be raised by its host"
+    private const val PATCH = 34
+    const val LAST_CHANGE = "Every agent card lifts under the pointer (shadow), account cards too"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 
