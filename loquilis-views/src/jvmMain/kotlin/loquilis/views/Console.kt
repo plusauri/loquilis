@@ -1,6 +1,7 @@
 package loquilis.views
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
@@ -78,6 +79,9 @@ public fun standardSetups(): Map<String, OllamaSetup> = mapOf("local" to OllamaS
  * A new conversation with an agent that needs a folder starts in [LibraryState.workFolder] when the host set one.
  * Otherwise [chooseFolder] runs: by default a folder dialog over this window. A host can do something else there,
  * such as offer to set up its workspace, and return null to start nothing.
+ *
+ * Each change of [raise] brings the window forward, out of the Dock if it was minimized: a host that opens the
+ * console from a button counts the presses, so pressing it again while the console is open shows the console.
  */
 @Composable
 public fun ConsoleWindow(
@@ -90,8 +94,15 @@ public fun ConsoleWindow(
     keys: KeyBindings = DefaultKeys,
     theme: @Composable (content: @Composable () -> Unit) -> Unit = { ConsoleTheme(content = it) },
     chooseFolder: FrameWindowScope.() -> Path? = { askForFolder() },
+    raise: Int = 0,
 ) {
     Window(onCloseRequest = onCloseRequest, state = windowState, title = title, icon = icon) {
+        LaunchedEffect(raise) {
+            if (raise == 0) return@LaunchedEffect
+            windowState.isMinimized = false
+            window.toFront()
+            window.requestFocus()
+        }
         theme {
             LibraryWindow(state, brand, keys) { agent, model ->
                 val folder = if (state.needsFolder(agent)) state.workFolder ?: chooseFolder() else Path.of("")

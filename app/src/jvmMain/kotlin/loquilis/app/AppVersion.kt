@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 31
-    const val LAST_CHANGE = "New conversation is one page (name, then the agents); open-model cards set apart from account ones"
+    private const val PATCH = 32
+    const val LAST_CHANGE = "Agent cards deepen under the pointer; ConsoleWindow can be raised by its host"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

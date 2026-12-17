@@ -1,6 +1,11 @@
 package loquilis.views
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,12 +22,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -147,10 +154,28 @@ internal fun AgentCard(state: LibraryState, agent: String, onStart: (agent: Stri
     val ready = readiness is AgentReadiness.Ready
     val open = state.onOpenModel(agent)
     val shape = RoundedCornerShape(if (open) 18.dp else 10.dp)
-    val frame = if (open) Modifier.background(palette.local.copy(alpha = OPEN_WASH), shape)
-    else Modifier.border(1.dp, if (ready) palette.accent else palette.line, shape)
+    // Under the pointer a card deepens: an open card's wash darkens and gains an edge, an account card's line
+    // thickens and takes a faint tint. Eased, so moving across the row reads as attention rather than flicker.
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val wash by animateColorAsState(
+        when {
+            open -> palette.local.copy(alpha = if (hovered) OPEN_WASH_HOVER else OPEN_WASH)
+            hovered -> (if (ready) palette.accent else palette.line).copy(alpha = ACCOUNT_TINT_HOVER)
+            else -> Color.Transparent
+        },
+    )
+    val edge by animateColorAsState(
+        when {
+            open -> if (hovered) palette.local else Color.Transparent
+            ready -> palette.accent
+            else -> palette.line
+        },
+    )
+    val edgeWidth by animateDpAsState(if (hovered && !open) 2.dp else 1.dp)
     Column(
-        modifier.clip(shape).then(frame).padding(if (open) 16.dp else 14.dp),
+        modifier.clip(shape).hoverable(hover).background(wash, shape).border(edgeWidth, edge, shape)
+            .padding(if (open) 16.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -310,6 +335,8 @@ private const val WATCH_MILLIS = 3_000L
 
 /** How much of the local color an open model's card is washed in. */
 private const val OPEN_WASH = 0.6f
+private const val OPEN_WASH_HOVER = 0.9f
+private const val ACCOUNT_TINT_HOVER = 0.06f
 
 /** What the Name box says while it is empty. */
 internal const val NAME_PLACEHOLDER = "Optional. Otherwise named from your first message"
