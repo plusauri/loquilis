@@ -44,6 +44,8 @@ public class OpenAiChatParser(
     private val thought = StringBuilder()
     private var replyFirstSeq: Long? = null
     private var thoughtFirstSeq: Long? = null
+    /** The last line that held reasoning: the thinking entry's raw range ends here, not at the reply's end. */
+    private var thoughtLastSeq = 0L
     private var lastSeq = 0L
     private var usage: JsonObject? = null
     private var turnStartedAt: Instant? = null
@@ -71,6 +73,7 @@ public class OpenAiChatParser(
         val delta = ((event["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("delta") as? JsonObject ?: return emptyList()
         (delta.str("reasoning") ?: delta.str("reasoning_content"))?.let {
             if (thoughtFirstSeq == null) thoughtFirstSeq = rawSeq
+            thoughtLastSeq = rawSeq
             thought.append(it)
         }
         val text = delta.str("content")?.takeIf(String::isNotEmpty) ?: return emptyList()
@@ -94,7 +97,7 @@ public class OpenAiChatParser(
         val thinking = thought.toString().trim()
         thoughtFirstSeq?.takeIf { thinking.isNotEmpty() }?.let { first ->
             val body = EntryBody(thinking = Thinking(contents.text(thinking)))
-            add(chain.append(at, Author.AUTHOR_AGENT, body, RawRange(first, lastSeq), visibility = Visibility.VISIBILITY_PRIVATE))
+            add(chain.append(at, Author.AUTHOR_AGENT, body, RawRange(first, thoughtLastSeq), visibility = Visibility.VISIBILITY_PRIVATE))
         }
         val text = reply.toString().trim()
         replyFirstSeq?.takeIf { text.isNotEmpty() }?.let { first ->

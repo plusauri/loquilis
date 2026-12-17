@@ -26,8 +26,9 @@ private val entryJson = moshi.adapter(Entry::class.java)
 /**
  * Writes one conversation as a folder (see export.proto). Without [includePrivate], private entries
  * are dropped, along with the raw lines they came from: those stay as blank lines, so every remaining
- * entry's [loquilis.model.RawRange] still points at its own line. Entries that followed a dropped
- * entry take its parent.
+ * entry's [loquilis.model.RawRange] still points at its own line. A line a kept entry also claims stays:
+ * when a model interleaves reasoning with its reply, losing the reply's lines would break `recover` after an
+ * import, so the reply wins. Entries that followed a dropped entry take its parent.
  */
 public fun exportConversation(store: Store, conversationId: String, folder: Path, exportedAt: Instant, includePrivate: Boolean = false) {
     val conversation = requireNotNull(store.conversation(conversationId)) { "no conversation $conversationId" }
@@ -35,6 +36,7 @@ public fun exportConversation(store: Store, conversationId: String, folder: Path
 
     val movedParents = hashMapOf<String, String>()
     val hiddenRaw = hashSetOf<Long>()
+    val keptRaw = hashSetOf<Long>()
     var count = 0L
     Files.newBufferedWriter(folder.resolve("entries.jsonl")).use { out ->
         store.forEachEntry(conversationId) { entry ->
@@ -42,6 +44,7 @@ public fun exportConversation(store: Store, conversationId: String, folder: Path
                 movedParents[entry.id] = movedParents[entry.parent_id] ?: entry.parent_id
                 entry.raw?.let { hiddenRaw += it.first_seq..it.last_seq }
             } else {
+                entry.raw?.let { keptRaw += it.first_seq..it.last_seq }
                 val kept = entry.copy(parent_id = movedParents[entry.parent_id] ?: entry.parent_id)
                 out.write(entryJson.toJson(kept))
                 out.newLine()
@@ -51,6 +54,7 @@ public fun exportConversation(store: Store, conversationId: String, folder: Path
         }
     }
 
+    hiddenRaw -= keptRaw
     val rawCount = store.rawCount(conversationId)
     GZIPOutputStream(Files.newOutputStream(folder.resolve("raw.jsonl.gz"))).bufferedWriter().use { out ->
         var first = 1L

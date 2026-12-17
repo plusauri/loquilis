@@ -25,6 +25,27 @@ class OllamaSetupTest {
         exchange.responseBody.use { it.write(bytes) }
     }
 
+    @Test fun eachSystemLooksWhereItsInstallerPutsOllama() {
+        val mac = OllamaSetup.placesFor("Mac OS X", "/Users/a", null).map { it.path }
+        assertTrue("/Applications/Ollama.app" in mac && "/opt/homebrew/bin/ollama" in mac, "$mac")
+        val windows = OllamaSetup.placesFor("Windows 11", "C:/Users/a", "C:/Users/a/AppData/Local")
+        assertEquals(listOf("ollama app.exe", "ollama.exe"), windows.map { it.name })
+        assertEquals(listOf("Programs", "Ollama"), windows.first().parentFile.let { listOf(it.parentFile.name, it.name) })
+        assertEquals("Local", OllamaSetup.placesFor("Windows 11", "C:/Users/a", null).first().parentFile.parentFile.parentFile.name)
+        assertEquals(listOf("/usr/local/bin/ollama", "/usr/bin/ollama"), OllamaSetup.placesFor("Linux", "/home/a", null).map { it.path })
+    }
+
+    @Test fun eachSystemStartsOllamaItsOwnWay() {
+        assertEquals(listOf("open", "-g", "-a", "/Applications/Ollama.app"), OllamaSetup.launchFor("Mac OS X", File("/Applications/Ollama.app")))
+        assertEquals(listOf("/opt/homebrew/bin/ollama", "serve"), OllamaSetup.launchFor("Mac OS X", File("/opt/homebrew/bin/ollama")))
+        val tray = File(File("Ollama"), "ollama app.exe")
+        assertEquals(listOf(tray.path), OllamaSetup.launchFor("Windows 11", tray), "the tray app starts its own runner")
+        val cli = File(File("Ollama"), "ollama.exe")
+        assertEquals(listOf(cli.path, "serve"), OllamaSetup.launchFor("Windows 11", cli))
+        assertEquals(listOf("/usr/bin/ollama", "serve"), OllamaSetup.launchFor("Linux", File("/usr/bin/ollama")))
+        assertEquals(null, OllamaSetup.launchFor("Linux", null), "with nothing installed nothing starts")
+    }
+
     @Test fun readyListsOnlyTheModelsThatRunHere() {
         answer("/api/tags", """{"models":[{"name":"gpt-oss:120b-cloud"},{"name":"gemma3:4b"}]}""")
         assertEquals(RunnerState.Ready(listOf("gemma3:4b")), OllamaSetup(url, nowhere).check())

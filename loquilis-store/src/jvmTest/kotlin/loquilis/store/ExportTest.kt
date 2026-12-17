@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import loquilis.agents.OpenAiChatParser
 import loquilis.core.ContentFactory
 import loquilis.core.inlineContent
 import loquilis.model.AgentText
@@ -95,6 +96,51 @@ class ExportTest {
             assertEquals("visible", store.raw(CONVERSATION, 2L..2L).single().let { "visible".takeIf { _ -> "visible" in it } })
             assertEquals("u", store.entry("a")?.parent_id)
         }
+    }
+
+    /** A local-chat turn through the real parser: [deltas] are (reasoning, content) per raw line. */
+    private fun localChatExport(name: String, deltas: List<Pair<String?, String?>>): Pair<List<String>, List<Entry>> {
+        val out = dir.resolve(name)
+        SqliteStore.open(dir.resolve("$name.sqlite")).use { store ->
+            store.putConversation(conversation())
+            val recorder = Recorder(store, CONVERSATION, OpenAiChatParser(CONVERSATION, ContentFactory(store), orderedIds()))
+            recorder.userMessage("why", AT)
+            deltas.forEach { (reasoning, content) ->
+                val delta = listOfNotNull(reasoning?.let { "\"reasoning\":\"$it\"" }, content?.let { "\"content\":\"$it\"" })
+                recorder.line("""{"choices":[{"delta":{${delta.joinToString(",")}}}]}""", AT)
+            }
+            recorder.line(OpenAiChatParser.DONE, AT)
+            exportConversation(store, CONVERSATION, out, AT)
+        }
+        val raw = GZIPInputStream(Files.newInputStream(out.resolve("raw.jsonl.gz"))).bufferedReader().readLines()
+        // What a re-read of the export finds: the raw lines through a fresh parser.
+        val reread = SqliteStore.open(dir.resolve("$name-reread.sqlite")).use { store ->
+            store.putConversation(conversation())
+            val recorder = Recorder(store, CONVERSATION, OpenAiChatParser(CONVERSATION, ContentFactory(store), orderedIds()))
+            recorder.userMessage("why", AT)
+            raw.filter(String::isNotEmpty).forEach { recorder.line(it, AT) }
+            store.allEntries()
+        }
+        return raw to reread
+    }
+
+    private fun replyOf(entries: List<Entry>) = entries.mapNotNull { it.body?.agent_text?.text?.inline_ }.joinToString("")
+
+    @Test
+    fun anExportWithoutThinkingKeepsTheReplyThatFollowsIt() {
+        val (raw, reread) = localChatExport("after", listOf("hmm" to null, "so" to null, null to "Forty", null to "-two"))
+        assertEquals(listOf("", ""), raw.take(2), "the reasoning lines are blank")
+        assertTrue(raw.drop(2).none(String::isEmpty), "the reply's lines and the end stay: $raw")
+        assertFalse(raw.any { "hmm" in it || "\"so\"" in it })
+        assertEquals("Forty-two", replyOf(reread), "a re-read of the export finds the whole reply")
+    }
+
+    @Test
+    fun reasoningInterleavedWithTheReplyLeavesTheReplyWhole() {
+        val (raw, reread) = localChatExport("mixed", listOf("hmm" to null, null to "Forty", "so" to null, null to "-two"))
+        assertEquals("", raw[0], "reasoning before the reply is blank")
+        assertTrue(raw.drop(1).none(String::isEmpty), "a line inside the reply's range stays: $raw")
+        assertEquals("Forty-two", replyOf(reread))
     }
 
     @Test

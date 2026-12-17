@@ -53,8 +53,8 @@ public data class PullProgress(val status: String, val completed: Long, val tota
 public class OllamaSetup(
     private val baseUrl: String = "http://localhost:11434",
     private val installedAt: List<File> = DEFAULT_PLACES,
-    /** `-g` leaves Loquilis in front, so a newcomer stays on the card and not on Ollama's own welcome. */
-    private val launch: List<String> = listOf("open", "-g", "-a", "Ollama"),
+    /** How to start it. Null means this computer's way, read from where Ollama is when [start] runs: see [launchFor]. */
+    private val launch: List<String>? = null,
 ) {
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
 
@@ -81,9 +81,11 @@ public class OllamaSetup(
         return capabilities.orEmpty().any { (it as? JsonPrimitive)?.content == "tools" }
     }
 
-    /** Opens the Ollama app, which starts its runner. Whether it worked shows in the next [check]. */
+    /** Starts Ollama's runner, the app where there is one. Whether it worked shows in the next [check]. */
     public fun start() {
-        runCatching { ProcessBuilder(launch).redirectErrorStream(true).start() }
+        val command = launch ?: launchFor(System.getProperty("os.name"), installedAt.firstOrNull(File::exists)) ?: return
+        // Nothing reads its output, so none is kept: a runner's log would otherwise fill the pipe and stall it.
+        runCatching { ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }
     }
 
     /**
@@ -124,13 +126,40 @@ public class OllamaSetup(
     }
 
     public companion object {
-        /** Where the Mac app and the command-line tool put Ollama. */
-        public val DEFAULT_PLACES: List<File> = listOf(
-            File("/Applications/Ollama.app"),
-            File(System.getProperty("user.home"), "Applications/Ollama.app"),
-            File("/usr/local/bin/ollama"),
-            File("/opt/homebrew/bin/ollama"),
-        )
+        /** Where Ollama is put on this computer: see [placesFor]. */
+        public val DEFAULT_PLACES: List<File> =
+            placesFor(System.getProperty("os.name"), System.getProperty("user.home"), System.getenv("LOCALAPPDATA"))
+
+        /**
+         * Where Ollama's installers put it. On a Mac, the app and the command-line tool (Homebrew's too); on
+         * Windows, the per-user install, its tray app first; elsewhere, the install script's and a package's
+         * place. The first that exists is what [launchFor] starts.
+         */
+        public fun placesFor(os: String, home: String, localAppData: String?): List<File> = when {
+            os.startsWith("Mac") -> listOf(
+                File("/Applications/Ollama.app"),
+                File(home, "Applications/Ollama.app"),
+                File("/usr/local/bin/ollama"),
+                File("/opt/homebrew/bin/ollama"),
+            )
+            os.startsWith("Windows") -> {
+                val folder = File(File(localAppData?.let(::File) ?: File(File(home, "AppData"), "Local"), "Programs"), "Ollama")
+                listOf(File(folder, "ollama app.exe"), File(folder, "ollama.exe"))
+            }
+            else -> listOf(File("/usr/local/bin/ollama"), File("/usr/bin/ollama"))
+        }
+
+        /**
+         * How to start Ollama found at [found], or null with nothing found. A Mac app opens with `-g`, leaving
+         * the console in front, so a newcomer stays on the card and not on Ollama's welcome. Windows' tray app
+         * starts its own runner. A bare command-line tool runs `serve`.
+         */
+        public fun launchFor(os: String, found: File?): List<String>? = when {
+            found == null -> null
+            os.startsWith("Mac") && found.name.endsWith(".app") -> listOf("open", "-g", "-a", found.path)
+            os.startsWith("Windows") && found.name == "ollama app.exe" -> listOf(found.path)
+            else -> listOf(found.path, "serve")
+        }
 
         /** Ollama's download page, opened in the person's browser. */
         public const val DOWNLOAD_PAGE: String = "https://ollama.com/download"

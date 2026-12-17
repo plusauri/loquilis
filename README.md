@@ -54,7 +54,7 @@ Loquilis has no dependency on Plusauri's other products, apart from the publishe
 
 Early. The model, the storage and the views work, but nothing here is a stable API yet: a module's shape can change from one commit to the next.
 
-The window is developed and tested on macOS. Linux and Windows are untested.
+The window is developed on macOS. CI runs the tests on Linux, Windows and macOS; Ollama is found and started where each system's installer puts it.
 
 ## Building and running
 

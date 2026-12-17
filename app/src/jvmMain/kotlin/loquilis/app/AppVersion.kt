@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 34
-    const val LAST_CHANGE = "Every agent card lifts under the pointer (shadow), account cards too"
+    private const val PATCH = 35
+    const val LAST_CHANGE = "Ollama found and started on Windows and Linux; an export keeps the reply after hidden thinking"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 
