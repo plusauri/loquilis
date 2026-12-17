@@ -24,6 +24,11 @@ val loquilisVersion = "0.3.1"
 allprojects {
     group = "com.plusauri"
     version = loquilisVersion
+    // A test stuck on something this system lacks fails with its own name, rather than stalling the whole run.
+    tasks.withType<Test>().configureEach {
+        systemProperty("junit.jupiter.execution.timeout.default", "2m")
+        testLogging.events("failed", "skipped")
+    }
 }
 
 /**
