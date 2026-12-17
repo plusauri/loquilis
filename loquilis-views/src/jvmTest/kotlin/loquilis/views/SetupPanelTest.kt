@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -120,6 +121,11 @@ class SetupPanelTest {
         showing("The model runs on this computer")
         showing("Your words stay on this computer")
         shot("new-conversation-open")
+        // Under the pointer an open card lifts, and stays lifted while the pointer rests there.
+        onAllNodesWithText("Open model · Free")[0].performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        shot("new-conversation-open-hover")
         state.close()
     }
 
