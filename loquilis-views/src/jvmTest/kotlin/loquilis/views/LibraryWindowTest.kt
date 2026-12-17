@@ -64,16 +64,19 @@ class LibraryWindowTest {
     }
 
     /**
-     * The one button opens the card, and Create starts the conversation with no name. Create looks at the agent off
-     * the UI thread first, so the conversation arrives a moment later: wait for its Send button, or for the not-ready
-     * card when the agent is not ready.
+     * The one button opens the New conversation page, and Return starts the conversation with no name. Starting looks
+     * at the agent off the UI thread first, so the conversation arrives a moment later: wait for its Send button, or
+     * for the page to stay, with the card saying what is missing, when the agent is not ready.
      */
     private fun ComposeUiTest.startConversation() {
+        val before = store.conversations(100).size
         onNodeWithText("New conversation…").performClick()
         waitForIdle()
-        onNodeWithText("Create").performClick()
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+        // The page stays while the agent is looked at; wait for the new conversation itself.
         waitUntil(timeoutMillis = 30_000) {
-            onAllNodesWithText("Send").fetchSemanticsNodes().isNotEmpty() || onAllNodesWithText("is not ready yet", substring = true).fetchSemanticsNodes().isNotEmpty()
+            (store.conversations(100).size > before && onAllNodesWithText("Send").fetchSemanticsNodes().isNotEmpty()) ||
+                onAllNodesWithText("Not installed").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -95,7 +98,7 @@ class LibraryWindowTest {
 
     @Test fun aConversationStartsSendsAndAnswersInTheWindow() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
-        showing("Choose an agent to start")
+        showing(NAME_PLACEHOLDER)
         startConversation()
         waitForIdle()
         write("Tell me about plovers")
@@ -354,7 +357,7 @@ class LibraryWindowTest {
         state.perform(ConsoleAction.DeleteConversation)
         waitForIdle()
         onAllNodesWithText("Delete")[1].performClick()
-        showing("Choose an agent to start")
+        showing(NAME_PLACEHOLDER)
         assertNull(state.currentId)
         state.close()
     }
@@ -478,7 +481,7 @@ class LibraryWindowTest {
         val signedOut = AgentReadiness.SignedOut(listOf("/bin/sh", "-c", "echo 'Open https://example.invalid/device'; sleep 30"), "Not signed in to xAI")
         val state = LibraryState(store, mapOf("claude" to waiting(missing), "grok" to waiting(signedOut), "local" to answers))
         setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
-        showing("Choose an agent to start")
+        showing(NAME_PLACEHOLDER)
         showing("Not installed")
         showing("curl -fsSL https://example.invalid/install.sh | bash")
         showing("Open install page")
@@ -498,8 +501,9 @@ class LibraryWindowTest {
         val state = LibraryState(store, mapOf("claude" to waiting(missing)))
         setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
         startConversation()
-        showing("Claude is not ready yet")
+        showing("Not installed")
         assertEquals(0, store.conversations(10).size, "nothing started")
+        assertTrue(state.composing, "the page stays, its card saying what is missing")
         shot("not-ready")
         state.close()
     }

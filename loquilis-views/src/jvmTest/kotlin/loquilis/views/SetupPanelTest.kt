@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
@@ -79,11 +80,11 @@ class SetupPanelTest {
         return state
     }
 
-    /** The one button opens the card, and Create starts the conversation with no name. */
+    /** The one button opens the New conversation page, and Return starts the conversation with no name. */
     private fun ComposeUiTest.startConversation() {
         onNodeWithText("New conversation…").performClick()
         waitForIdle()
-        onNodeWithText("Create").performClick()
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
     }
 
@@ -94,6 +95,32 @@ class SetupPanelTest {
     private fun ComposeUiTest.shot(name: String) {
         val folder = File("build/review-shots").apply { mkdirs() }
         ImageIO.write(windowShot(), "png", File(folder, "$name.png"))
+    }
+
+    /**
+     * The New conversation page sets the agents on an open model here apart from the one that works through an
+     * account, and with a model in Ollama, OpenCode's card can say where its words go before any conversation.
+     */
+    @Test fun theNewConversationPageSetsOpenModelsApart() = runDesktopComposeUiTest(1300, 800) {
+        models = """[{"name":"gemma3:4b"}]"""
+        val state = LibraryState(
+            store,
+            mapOf(
+                "claude" to ready(loquilis.store.ClaudeAgent(env = emptyMap())),
+                "local" to LocalChatAgent(store, url),
+                "opencode" to ready(OpenCodeAgent(ollamaUrl = url)),
+            ),
+            setups = mapOf("local" to OllamaSetup(url, emptyList()), "opencode" to OllamaSetup(url, emptyList())),
+            networks = { emptyList() },
+        )
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> } } }
+        showing("Ollama is running")
+        assertEquals(2, onAllNodesWithText("Open model · Free").fetchSemanticsNodes().size)
+        assertEquals(1, onAllNodesWithText("Your account").fetchSemanticsNodes().size)
+        showing("The model runs on this computer")
+        showing("Your words stay on this computer")
+        shot("new-conversation-open")
+        state.close()
     }
 
     @Test fun withNoModelTheCardOffersOneAndTheConversationStartsOnceItIsDownloaded() = runDesktopComposeUiTest(1100, 760) {

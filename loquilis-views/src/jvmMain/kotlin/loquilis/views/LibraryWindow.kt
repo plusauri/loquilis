@@ -113,16 +113,16 @@ public fun LibraryWindow(
     onNewConversation: (agent: String, model: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    // Closes the new-conversation card and starts with [agent], through its setup when it has one.
+    // Leaves the New conversation page and starts with [agent], through its setup when it has one.
     val create: (String) -> Unit = { agent ->
         state.chosen(agent)
         scope.launch { if (state.prepare(agent)) onNewConversation(agent, "") }
     }
     val keyFocus = remember { FocusRequester() }
-    // At the start, and again whenever the new-conversation card closes: its Name box held the keys, and with it
-    // gone nothing would, so Escape and Return would no longer reach the window's own keys.
-    val cardOpen = state.choosingAgent != null
-    LaunchedEffect(cardOpen) { if (!cardOpen) keyFocus.requestFocus() }
+    // Whenever the New conversation page is not showing: its Name box held the keys, and with it gone nothing
+    // would, so the window's own keys would no longer reach it.
+    val pageShowing = state.composing || state.current == null
+    LaunchedEffect(pageShowing) { if (!pageShowing) keyFocus.requestFocus() }
     Box(
         Modifier.fillMaxSize()
             .onPreviewKeyEvent { event ->
@@ -138,23 +138,10 @@ public fun LibraryWindow(
     ) {
         LaunchedEffect(state.newConversationAsked) { if (state.newConversationAsked > 0) state.startChoosing() }
         Library(state, brand, onStart = create) { state.startChoosing() }
-        if (state.choosingAgent != null) NewConversationCard(state) { agent -> create(agent) }
         state.setup?.let { setup ->
-            SetupPanel(setup, onClose = { state.setup = null }, onBack = { state.backToChoosing(setup.agent) }) { model ->
+            SetupPanel(setup, onClose = { state.setup = null }, onBack = state::backToChoosing) { model ->
                 state.setup = null
                 onNewConversation(setup.agent, model)
-            }
-        }
-        state.notReady?.let { agent ->
-            NotReadyDialog(state, agent, onClose = { state.notReady = null }) { ready ->
-                state.notReady = null
-                create(ready)
-            }
-        }
-        if (state.showingAgents) {
-            AgentsDialog(state, onClose = { state.showingAgents = false }) { agent ->
-                state.showingAgents = false
-                create(agent)
             }
         }
         if (state.showingSettings) SettingsCard(state) { state.showingSettings = false }
@@ -249,12 +236,13 @@ private fun Library(state: LibraryState, brand: Brand?, onStart: (agent: String)
         PanelSeam(state.listPanel, PanelSide.Leading, "conversation list")
         val showing = state.current
         val id = state.currentId
-        if (showing == null || id == null) {
-            // No conversation showing: getting started, which is also what a newcomer sees first. It steps aside while a
-            // dialog is open, so the dialog's choices are the only ones on screen and the cards stop looking meanwhile.
+        if (state.composing || showing == null || id == null) {
+            // The New conversation page, which is also what shows with no conversation, so a newcomer starts on it. It
+            // steps aside while a dialog is open, so the dialog's choices are the only ones on screen and the cards stop
+            // looking meanwhile.
             if (!state.dialogOpen) {
                 FadingScrollColumn(Modifier.fillMaxSize().padding(28.dp), fadeColor = palette.page, scrollbar = true) {
-                    GetStarted(state, onStart)
+                    NewConversationPage(state, canCancel = showing != null, onStart)
                 }
             }
         } else {
@@ -297,7 +285,7 @@ private fun ConversationList(state: LibraryState, brand: Brand?, onNewConversati
     val palette = LocalPalette.current
     Column(modifier) {
         brand?.let { BrandLine(it) }
-        // One button however many agents there are. It opens the card, where the conversation is named too.
+        // One button however many agents there are. It opens the New conversation page, where it is named too.
         ActionPill(
             "$NEW_CONVERSATION…",
             ActionKind.Add,
@@ -333,7 +321,6 @@ private fun ConversationList(state: LibraryState, brand: Brand?, onNewConversati
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionPill("Agents", ActionKind.Go, onClick = { state.showingAgents = true })
             ActionPill("Settings", ActionKind.Go, onClick = { state.showingSettings = true })
         }
     }

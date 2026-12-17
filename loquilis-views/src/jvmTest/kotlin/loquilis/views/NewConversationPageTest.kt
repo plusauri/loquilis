@@ -23,17 +23,17 @@ import java.nio.file.Path
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import loquilis.store.ClaudeAgent
 import loquilis.store.GrokAgent
 import loquilis.store.SqliteStore
 
 /**
- * One button starts every conversation. With a choice of agents it opens a card that says what each is and where
- * its data goes; the two side panels fold and keep how they were left.
+ * One button starts every conversation. It opens the New conversation page, in place of the conversation, whose
+ * cards say what each agent is and where its data goes; the two side panels fold and keep how they were left.
  */
-class NewConversationCardTest {
+class NewConversationPageTest {
     private val dir: Path = tempDir()
     private val store = SqliteStore.open(dir.resolve("library.sqlite"))
     private val kept = mutableListOf<ConsoleSettings>()
@@ -46,6 +46,10 @@ class NewConversationCardTest {
         return state
     }
 
+    private fun ComposeUiTest.showing(text: String) {
+        waitUntil(timeoutMillis = 30_000) { count(text) > 0 }
+    }
+
     private fun ComposeUiTest.count(text: String) = onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
 
     private fun ComposeUiTest.shot(name: String) {
@@ -53,42 +57,49 @@ class NewConversationCardTest {
         ImageIO.write(windowShot(), "png", File(folder, "$name.png"))
     }
 
-    @Test fun theCardSaysWhatEachAgentIsAndCreatesTheOneChosen() = runDesktopComposeUiTest(1100, 760) {
+    @Test fun thePageSaysWhatEachAgentIsAndStartsTheOneChosen() = runDesktopComposeUiTest(1300, 800) {
         val state = open()
-        onNodeWithText("New conversation…").performClick()
-        waitForIdle()
-        assertEquals("claude", state.choosingAgent, "the first agent, with no conversation yet")
+        showing(NAME_PLACEHOLDER)
         assertEquals(1, count("Anthropic's coding agent"))
-        assertEquals(1, count("Sent to Anthropic"))
+        assertEquals(1, count("xAI's coding agent"))
+        assertEquals(1, count("Your words go to Anthropic"))
+        assertEquals(2, count("Your account"), "both work through an account")
         shot("new-conversation")
 
-        onAllNodesWithText("Grok")[0].performClick()
-        waitForIdle()
-        assertEquals(1, count("xAI's coding agent"))
-        assertEquals(0, count("Anthropic's coding agent"))
-
-        onNodeWithText("Create").performClick()
+        // Claude is featured and Grok is under More agents, so Grok's Start is the second.
+        onAllNodesWithText("Start")[1].performClick()
         waitUntil(timeoutMillis = 30_000) { started.isNotEmpty() }
         assertEquals(listOf("grok"), started)
-        assertNull(state.choosingAgent)
     }
 
-    @Test fun returnCreatesEscapeClosesAndCommandNOpens() = runDesktopComposeUiTest(1100, 760) {
+    @Test fun returnStartsEscapeGoesBackAndCommandNOpens() = runDesktopComposeUiTest(1300, 800) {
         val state = open()
-        topRoot().performKeyInput { withKeyDown(commandKey) { pressKey(Key.N) } }
+        state.newConversation(dir, "grok")
         waitForIdle()
-        assertEquals("claude", state.choosingAgent)
+        assertEquals(0, count(NAME_PLACEHOLDER), "a conversation shows in place of the page")
 
-        topRoot().performKeyInput { pressKey(Key.Escape) }
+        topRoot().performKeyInput { withKeyDown(commandKey) { pressKey(Key.N) } }
+        showing(NAME_PLACEHOLDER)
+        assertTrue(state.composing)
+        assertEquals("grok", state.defaultAgent, "Return starts the agent of the latest conversation")
+
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
-        assertNull(state.choosingAgent)
+        assertFalse(state.composing)
+        assertEquals(0, count(NAME_PLACEHOLDER))
         assertTrue(started.isEmpty())
 
         onNodeWithText("New conversation…").performClick()
-        waitForIdle()
-        topRoot().performKeyInput { pressKey(Key.Enter) }
+        showing(NAME_PLACEHOLDER)
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
         waitUntil(timeoutMillis = 30_000) { started.isNotEmpty() }
-        assertEquals(listOf("claude"), started)
+        assertEquals(listOf("grok"), started)
+    }
+
+    @Test fun aNewcomerStartsOnThePageWithNothingToGoBackTo() = runDesktopComposeUiTest(1300, 800) {
+        open()
+        showing(NAME_PLACEHOLDER)
+        assertEquals(0, count("Cancel"), "with no conversation there is nothing to go back to")
     }
 
     @Test fun theSidePanelsFoldAndKeepHowTheyWereLeft() = runDesktopComposeUiTest(1100, 700) {
@@ -117,19 +128,18 @@ class NewConversationCardTest {
         setContent { ConsoleTheme { LibraryWindow(state) { agent, model -> state.newConversation(dir, agent, model) } } }
         waitForIdle()
 
-        onNodeWithText("New conversation…").performClick()
-        waitForIdle()
+        showing(NAME_PLACEHOLDER)
         onNode(hasSetTextAction()).performTextInput("Plover notes")
         shot("new-conversation-named")
-        topRoot().performKeyInput { pressKey(Key.Enter) }
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
         waitUntil(timeoutMillis = 30_000) { state.currentId != null }
         assertEquals("Plover notes", store.conversation(state.currentId!!)!!.title)
 
         onNodeWithText("New conversation…").performClick()
-        waitForIdle()
-        assertEquals("", state.newName, "the card opens blank")
+        showing(NAME_PLACEHOLDER)
+        assertEquals("", state.newName, "the page opens blank")
         val first = state.currentId
-        onNodeWithText("Create").performClick()
+        onAllNodesWithText("Start")[0].performClick()
         waitUntil(timeoutMillis = 30_000) { state.currentId != first }
         assertEquals("", store.conversation(state.currentId!!)!!.title, "left for the first message to name")
     }

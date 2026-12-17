@@ -11,7 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.squareup.wire.Instant
 import java.nio.file.Path
+import loquilis.agents.Ollama
 import loquilis.agents.OllamaSetup
+import loquilis.agents.RunnerState
+import loquilis.model.AgentBinding
 import loquilis.model.Conversation
 import loquilis.store.Agent
 import loquilis.store.AgentReadiness
@@ -67,15 +70,9 @@ public class LibraryState(
     /** The other agents this console shows, offered under "More agents". */
     public val moreAgents: List<String> get() = agentNames.filter { it !in featured }
 
-    /** The agent whose card shows because a conversation was asked of it before it was ready, or null. */
-    public var notReady: String? by mutableStateOf<String?>(null)
-
-    /** Whether the agents card, every agent and what it still needs, is showing. */
-    public var showingAgents: Boolean by mutableStateOf(false)
-
     /** Whether any of the console's dialogs is showing. */
     public val dialogOpen: Boolean
-        get() = choosingAgent != null || setup != null || notReady != null || showingAgents || showingSettings || renaming != null || deleting != null
+        get() = setup != null || showingSettings || renaming != null || deleting != null
 
     /** Whether the settings card is showing. */
     public var showingSettings: Boolean by mutableStateOf(false)
@@ -94,33 +91,52 @@ public class LibraryState(
         change(this.settings.copy(inspectorShown = it.shown, inspectorWidth = it.width.value.roundToInt()))
     }
 
-    /** The agent chosen in the new-conversation card while it shows, or null when it does not. */
-    public var choosingAgent: String? by mutableStateOf<String?>(null)
+    /**
+     * Whether the New conversation page shows in place of the conversation. With no conversation showing, the page
+     * shows anyway: it is what a newcomer sees first, and the same page every time after.
+     */
+    public var composing: Boolean by mutableStateOf(false)
 
-    /** What is typed in the new-conversation card's Name box. Blank lets the first message name it. */
+    /** What is typed in the New conversation page's Name box. Blank lets the first message name it. */
     public var newName: String by mutableStateOf("")
 
-    /** The name given at Create, held until the host has chosen a folder and [newConversation] runs. */
+    /** The name given at Start, held until the host has chosen a folder and [newConversation] runs. */
     private var namedAtCreate = ""
 
-    /** Opens the new-conversation card, blank, on the agent of the latest conversation, or the first. */
+    /** The agent Return starts on the New conversation page: the latest conversation's, or the first offered. */
+    public val defaultAgent: String
+        get() = conversations.firstNotNullOfOrNull { c -> c.agent?.cli?.takeIf { it in agentNames } }
+            ?: (featuredAgents + agentNames).first()
+
+    /** How many times the New conversation page was asked for, so its Name box takes the keys each time. */
+    public var choosingAsked: Int by mutableStateOf(0)
+        private set
+
+    /** Opens the New conversation page, blank, with the keys in its Name box. */
     public fun startChoosing() {
-        val names = agentNames
         newName = ""
-        choosingAgent = conversations.firstNotNullOfOrNull { c -> c.agent?.cli?.takeIf { it in names } } ?: names.first()
+        composing = true
+        choosingAsked++
     }
 
-    /** From a setup dialog back to the new-conversation card, on [agent] and with the name typed before. */
-    public fun backToChoosing(agent: String) {
+    /** Leaves the New conversation page for the conversation showing before it. */
+    public fun cancelChoosing() {
+        composing = false
+    }
+
+    /** Back to the New conversation page, with the name typed before, from a setup or an agent found not ready. */
+    public fun backToChoosing() {
         setup = null
         newName = namedAtCreate
-        choosingAgent = agent
+        composing = true
     }
 
-    /** Closes the card and keeps its name for the conversation about to start. Returns the agent chosen. */
+    /**
+     * Keeps the page's name for the conversation about to start. Returns the agent chosen. The page stays until the
+     * conversation shows ([select]), so nothing else shows for the moment the agent is looked at.
+     */
     public fun chosen(agent: String): String {
         namedAtCreate = newName.trim()
-        choosingAgent = null
         return agent
     }
 
@@ -128,7 +144,22 @@ public class LibraryState(
     public fun describe(agent: String): String = agents[agent]?.description.orEmpty()
 
     /** Where a new conversation with [agent] would send what is written in it. */
-    public fun agentDataGoes(agent: String): DataGoes = agents[agent]?.dataGoes(null) ?: DataGoes.Unknown
+    public fun agentDataGoes(agent: String): DataGoes {
+        // An agent on a model set up here is asked about the model its setup would offer first, one on this computer
+        // (Ollama also forwards some models to their makers, which the setup shows for itself). With none, it says
+        // what it can without one.
+        val model = (checks.runner as? RunnerState.Ready)?.models
+            ?.firstOrNull { !Ollama.isCloudModel(it) }
+            ?.takeIf { checks.runsHere(agent) }
+        val starting = model?.let { Conversation(agent = AgentBinding(cli = agent, model = it)) }
+        return agents[agent]?.dataGoes(starting) ?: DataGoes.Unknown
+    }
+
+    /**
+     * Whether [agent] runs on an open model on this computer, which is free and needs no account: those the host
+     * hands a model setup. The New conversation page sets their cards apart from the ones that work through an account.
+     */
+    public fun onOpenModel(agent: String): Boolean = checks.runsHere(agent)
 
     /** Every agent this console can start, shown in the list or not. */
     public val allAgentNames: List<String> get() = agents.keys.toList()
@@ -183,13 +214,14 @@ public class LibraryState(
     public var setup: SetupState? by mutableStateOf<SetupState?>(null)
 
     /**
-     * Whether [agent] can start a conversation now. One that is not ready (its tool missing, or signed out) shows
-     * what it needs and says no. One with a setup always shows it, which is also where its model is chosen, and
+     * Whether [agent] can start a conversation now. One that is not ready (its tool missing, or signed out) goes back
+     * to the New conversation page, where its card says what it needs, and says no. One with a setup always shows it, which is also where its model is chosen, and
      * says no.
      */
     public suspend fun prepare(agent: String): Boolean {
         if (checks.check(agent) !is AgentReadiness.Ready) {
-            notReady = agent
+            // Its card on the page now says what it needs.
+            backToChoosing()
             return false
         }
         val needed = setups[agent] ?: return true
@@ -272,6 +304,7 @@ public class LibraryState(
         listOfNotNull(dataGoes(conversationId).words, store.conversation(conversationId)?.modelInUse).joinToString(" · ")
 
     public fun select(conversationId: String) {
+        composing = false
         val showing = current
         if (showing == null) current = ConversationState(store, conversationId).also { it.following = true } else showing.open(conversationId)
     }
@@ -291,7 +324,7 @@ public class LibraryState(
             ConsoleAction.RenameConversation -> conversations.firstOrNull { it.id == currentId }?.let(::startRenaming)
             ConsoleAction.ToggleConversationList -> listPanel.toggle()
             ConsoleAction.ToggleInspector -> inspectorPanel.toggle()
-            // Opening the card needs the host, which LibraryWindow brings; see newConversationAsked.
+            // Opening the page needs the host, which LibraryWindow brings; see newConversationAsked.
             ConsoleAction.NewConversation -> newConversationAsked++
         }
     }

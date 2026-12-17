@@ -1,25 +1,40 @@
 package loquilis.views
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.awt.Desktop
 import java.net.URI
+import java.nio.file.Path
 import kotlinx.coroutines.delay
 import loquilis.agents.RunnerState
 import loquilis.store.AgentReadiness
@@ -27,32 +42,52 @@ import loquilis.store.DataGoes
 import plusauri.ui.ActionKind
 import plusauri.ui.ActionPill
 import plusauri.ui.CopyIconButton
-import plusauri.ui.DialogDismissButton
+import plusauri.ui.LabeledField
 
 /**
- * Getting started: the featured agents side by side, each saying whether it can start here and, if not, the one
- * thing it needs with a way to do it; the others under "More agents". Looks again every few seconds while anything
- * is missing, so installing a tool or signing in elsewhere turns its card ready without a click. [onStart] starts a
+ * The New conversation page, in place of the conversation: a name for it, where agents work, then the agents, the
+ * featured ones side by side and the others under "More agents". Each card says whether its agent can start here and,
+ * if not, the one thing it needs with a way to do it; it looks again every few seconds while anything is missing, so
+ * installing a tool or signing in elsewhere turns its card ready without a click. The same page greets a newcomer.
+ * Return starts [LibraryState.defaultAgent]; Escape and Cancel go back when [canCancel]. [onStart] starts a
  * conversation with an agent, through its setup when it has one.
  */
 @Composable
-internal fun GetStarted(state: LibraryState, onStart: (agent: String) -> Unit, modifier: Modifier = Modifier) {
+internal fun NewConversationPage(state: LibraryState, canCancel: Boolean, onStart: (agent: String) -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     WatchAgents(state, state.featuredAgents + state.moreAgents)
-    Column(modifier.widthIn(max = 980.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Choose an agent to start", color = palette.ink, style = type.title)
+    val default = state.defaultAgent
+    Column(
+        modifier.widthIn(max = 980.dp).onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.Enter -> true.also { onStart(default) }
+                Key.Escape -> canCancel.also { if (it) state.cancelChoosing() }
+                else -> false
+            }
+        },
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(NEW_CONVERSATION, color = palette.ink, style = type.title, modifier = Modifier.weight(1f))
+            if (canCancel) ActionPill("Cancel", ActionKind.Go, onClick = state::cancelChoosing)
+        }
+        Column(Modifier.widthIn(max = 560.dp)) {
+            NameField(state.newName, { state.newName = it }, placeholder = NAME_PLACEHOLDER, focusKey = state.choosingAsked)
+        }
+        Text(folderWords(state.workFolder), color = palette.muted, style = type.detail)
         Text(
-            "Claude works through your Anthropic account. Local chat and OpenCode are free and run on a model on this computer.",
+            "Open models run on this computer, free and with no account. The others work through an account with their maker.",
             color = palette.muted,
             style = type.body,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            state.featuredAgents.forEach { agent -> AgentCard(state, agent, onStart, Modifier.weight(1f)) }
+            state.featuredAgents.forEach { agent -> AgentCard(state, agent, onStart, Modifier.weight(1f), isDefault = agent == default) }
         }
         if (state.moreAgents.isNotEmpty()) {
             Text("More agents", color = palette.muted, style = type.detail, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                state.moreAgents.forEach { agent -> AgentCard(state, agent, onStart, Modifier.weight(1f)) }
+                state.moreAgents.forEach { agent -> AgentCard(state, agent, onStart, Modifier.weight(1f), isDefault = agent == default) }
                 // Keeps a lone card the width of a featured one.
                 repeat((state.featuredAgents.size - state.moreAgents.size).coerceAtLeast(0)) { Column(Modifier.weight(1f)) {} }
             }
@@ -60,44 +95,68 @@ internal fun GetStarted(state: LibraryState, onStart: (agent: String) -> Unit, m
     }
 }
 
-/** Every agent and what it still needs, from the list's Agents button. */
+/** Where the agents that work on files will work: the host's folder, or a folder asked for as one starts. */
+internal fun folderWords(folder: Path?): String {
+    val home = System.getProperty("user.home")
+    val shown = folder?.toString()?.let { if (home != null && it.startsWith(home)) "~" + it.removePrefix(home) else it }
+    return if (shown == null) "Agents that work on files ask for a folder as they start." else "Agents that work on files work in $shown."
+}
+
+/**
+ * A conversation's name, in the box the New conversation page and the rename dialog share. It takes the keys as it
+ * opens, and again whenever [focusKey] changes, so a person can type and press Return, and it keeps to one line.
+ */
 @Composable
-internal fun AgentsDialog(state: LibraryState, onClose: () -> Unit, onStart: (agent: String) -> Unit) {
-    ConsoleDialog("Agents", onDismiss = onClose, width = 900.dp, footer = { DialogDismissButton("Close", onClick = onClose) }) {
-        GetStarted(state, onStart)
+internal fun NameField(value: String, onValueChange: (String) -> Unit, placeholder: String = "", focusKey: Any? = Unit) {
+    val palette = LocalPalette.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focusKey) { focus.requestFocus() }
+    LabeledField("Name") {
+        BasicTextField(
+            value = value,
+            onValueChange = { onValueChange(it.replace("\n", " ")) },
+            singleLine = true,
+            textStyle = type.body.copy(color = palette.ink),
+            cursorBrush = SolidColor(palette.ink),
+            modifier = Modifier.fillMaxWidth()
+                .focusRequester(focus)
+                .clip(RoundedCornerShape(8.dp))
+                .border(1.dp, palette.line, RoundedCornerShape(8.dp))
+                .background(palette.page)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            decorationBox = { field ->
+                Box {
+                    if (value.isEmpty()) Text(placeholder, color = palette.muted, style = type.body)
+                    field()
+                }
+            },
+        )
     }
 }
 
-/** The card of an agent a conversation was asked of before it was ready: what it needs, and Start once it has it. */
+/**
+ * One agent: what it is, where its data goes, whether it can start here, and the next step. An agent on an open model
+ * here sits in an open, rounder field of the local color; one that works through an account keeps a closed outline.
+ * The card says which in a tag, so the difference never rests on color alone. [isDefault] marks the one Return starts.
+ */
 @Composable
-internal fun NotReadyDialog(state: LibraryState, agent: String, onClose: () -> Unit, onStart: (agent: String) -> Unit) {
-    WatchAgents(state, listOf(agent))
-    ConsoleDialog(
-        "${agentName(agent)} is not ready yet",
-        onDismiss = onClose,
-        width = 440.dp,
-        footer = { DialogDismissButton("Cancel", onClick = onClose) },
-    ) {
-        AgentCard(state, agent, onStart)
-    }
-}
-
-/** One agent: what it is, where its data goes, whether it can start here, and the next step. */
-@Composable
-internal fun AgentCard(state: LibraryState, agent: String, onStart: (agent: String) -> Unit, modifier: Modifier = Modifier) {
+internal fun AgentCard(state: LibraryState, agent: String, onStart: (agent: String) -> Unit, modifier: Modifier = Modifier, isDefault: Boolean = false) {
     val palette = LocalPalette.current
     val readiness = state.checks.readiness[agent]
     val goes = state.agentDataGoes(agent)
     val ready = readiness is AgentReadiness.Ready
+    val open = state.onOpenModel(agent)
+    val shape = RoundedCornerShape(if (open) 18.dp else 10.dp)
+    val frame = if (open) Modifier.background(palette.local.copy(alpha = OPEN_WASH), shape)
+    else Modifier.border(1.dp, if (ready) palette.accent else palette.line, shape)
     Column(
-        modifier
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, if (ready) palette.accent else palette.line, RoundedCornerShape(10.dp))
-            .padding(14.dp),
+        modifier.clip(shape).then(frame).padding(if (open) 16.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(agentName(agent), color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(agentName(agent), color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold)
+            KindTag(open)
+            Spacer(Modifier.weight(1f))
             Text(
                 statusWord(readiness),
                 color = if (ready) palette.accent else palette.muted,
@@ -116,9 +175,24 @@ internal fun AgentCard(state: LibraryState, agent: String, onStart: (agent: Stri
             is AgentReadiness.SignedOut ->
                 if (state.offlineOnly) Note("${readiness.detail.ifEmpty { "Not signed in" }}. Signing in needs the internet: turn off Offline only first.")
                 else SignInStep(state, agent, readiness)
-            is AgentReadiness.Ready -> ReadyStep(state, agent, readiness, onStart)
+            is AgentReadiness.Ready -> ReadyStep(state, agent, readiness, isDefault, onStart)
         }
     }
+}
+
+/** Open model or account, in words beside the agent's name. */
+@Composable
+private fun KindTag(open: Boolean) {
+    val palette = LocalPalette.current
+    Text(
+        if (open) "Open model · Free" else "Your account",
+        color = if (open) palette.ink else palette.accent,
+        style = type.caption,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (open) palette.page.copy(alpha = 0.75f) else palette.accent.copy(alpha = 0.1f))
+            .padding(horizontal = 7.dp, vertical = 1.dp),
+    )
 }
 
 @Composable
@@ -153,13 +227,16 @@ private fun SignInStep(state: LibraryState, agent: String, signedOut: AgentReadi
 }
 
 @Composable
-private fun ReadyStep(state: LibraryState, agent: String, ready: AgentReadiness.Ready, onStart: (agent: String) -> Unit) {
+private fun ReadyStep(state: LibraryState, agent: String, ready: AgentReadiness.Ready, isDefault: Boolean, onStart: (agent: String) -> Unit) {
     val runsHere = state.checks.runsHere(agent)
     val runner = state.checks.runner
     val detail = if (runsHere) runnerWords(runner) else ready.detail
     if (detail.isNotEmpty()) Note(detail)
     val modelReady = !runsHere || runner is RunnerState.Ready
-    Buttons { ActionPill(if (modelReady) "Start" else "Set up a model", ActionKind.Run, onClick = { onStart(agent) }, selected = true) }
+    Buttons {
+        if (isDefault) Text("Return", color = LocalPalette.current.muted, style = type.caption, modifier = Modifier.align(Alignment.CenterVertically))
+        ActionPill(if (modelReady) "Start" else "Set up a model", ActionKind.Run, onClick = { onStart(agent) }, selected = true)
+    }
 }
 
 /** A line to paste into a terminal, selectable, with the kit's copy button. */
@@ -195,7 +272,7 @@ private fun Note(text: String) {
 }
 
 @Composable
-private fun Buttons(content: @Composable () -> Unit) {
+private fun Buttons(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { content() }
 }
 
@@ -209,11 +286,11 @@ internal fun statusWord(readiness: AgentReadiness?): String = when (readiness) {
     is AgentReadiness.SignedOut -> "Not signed in"
 }
 
-/** What using the agent takes, from where its data goes: an account with the company, or nothing at all. */
+/** Where an agent's words go, on its card. What it costs is in the card's tag beside the name. */
 internal fun costWords(goes: DataGoes): String = when (goes) {
-    is DataGoes.ToCompany -> "Needs an account with ${goes.company}; your words go to them"
-    DataGoes.StaysHere -> "Free; your words stay on this computer"
-    DataGoes.ModelHere -> "Free; the model runs on this computer"
+    is DataGoes.ToCompany -> "Your words go to ${goes.company}"
+    DataGoes.StaysHere -> "Your words stay on this computer"
+    DataGoes.ModelHere -> "The model runs on this computer"
     DataGoes.Unknown -> goes.words
 }
 
@@ -230,3 +307,9 @@ private fun openInBrowser(url: String) {
 }
 
 private const val WATCH_MILLIS = 3_000L
+
+/** How much of the local color an open model's card is washed in. */
+private const val OPEN_WASH = 0.6f
+
+/** What the Name box says while it is empty. */
+internal const val NAME_PLACEHOLDER = "Optional. Otherwise named from your first message"
