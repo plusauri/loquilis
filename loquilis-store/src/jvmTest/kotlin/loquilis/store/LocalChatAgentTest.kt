@@ -11,7 +11,11 @@ class LocalChatAgentTest {
     @TempDir lateinit var dir: Path
 
     @Test fun closingLetsGoOfEachModelItUsedOnce() {
-        val store = SqliteStore.open(dir.resolve("library.sqlite"))
+        // Closed at the end: on Windows an open library cannot be deleted with the test's folder.
+        SqliteStore.open(dir.resolve("library.sqlite")).use { store -> closingLetsGoOfEachModelItUsedOnce(store) }
+    }
+
+    private fun closingLetsGoOfEachModelItUsedOnce(store: SqliteStore) {
         val freed = mutableListOf<String>()
         val agent = LocalChatAgent(store, "http://127.0.0.1:9", unload = { _, model -> freed += model })
         val first = store.newConversation(dir, Instant.EPOCH, cli = "local", model = "gemma3:4b")

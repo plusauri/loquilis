@@ -1,5 +1,7 @@
 package loquilis.store
 
+import org.junit.jupiter.api.condition.OS
+import org.junit.jupiter.api.condition.DisabledOnOs
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.nio.file.Path
@@ -61,6 +63,8 @@ class LiveChatTest {
 
     private fun kinds(id: String) = entries(id).map { it.body!!.kind::class.simpleName }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+
     @Test fun anExchangeIsOnDiskAndTheFirstMessageNamesTheConversation() {
         val chat = chat(answers)
         chat.exchange("Tell me about plovers\nand more")
@@ -72,6 +76,8 @@ class LiveChatTest {
         assertEquals(1, store.search("plovers").size)
         chat.stop()
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun whatTheAgentSaysIsWrittenBeforeTheTurnEnds() {
         val chat = chat(
@@ -89,6 +95,8 @@ class LiveChatTest {
         chat.stop()
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+
     @Test fun aMessageSentMidTurnIsCountedAsWaiting() {
         val slow = fake("while read -r line; do sleep 0.3; printf '%s\\n' '{\"type\":\"result\",\"is_error\":false,\"result\":\"A\",\"num_turns\":1}'; done")
         val chat = chat(slow)
@@ -99,6 +107,8 @@ class LiveChatTest {
         assertEquals(2, kinds(chat.conversationId).count { it == "User" })
         chat.stop()
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aNewSessionCarriesOnTheStoredConversation() {
         val id = chat(answers).run {
@@ -122,6 +132,8 @@ class LiveChatTest {
         assertTrue("--resume s1" in args[1], args[1])
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+
     @Test fun aChatRestartsItsAgentAfterItStops() {
         val chat = chat(answers)
         chat.exchange("One")
@@ -130,6 +142,8 @@ class LiveChatTest {
         chat.stop()
         assertEquals(listOf("User", "Text", "TurnEnd", "User", "Text", "TurnEnd"), kinds(chat.conversationId))
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aCrashGivesBackWhatNeverWentOutAndRecordsWhy() {
         val crash = fake("read -r line\necho 'it went wrong' >&2\nexit 3")
@@ -143,6 +157,8 @@ class LiveChatTest {
         assertEquals(OutcomeStatus.OUTCOME_STATUS_ERROR, outcome.status)
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+
     @Test fun anAgentThatCannotStartGivesTheMessageBack() {
         val chat = chat(ClaudeAgent(command = listOf(dir.resolve("no-such-program").toString())))
         chat.send("Hello")
@@ -150,6 +166,8 @@ class LiveChatTest {
         assertEquals(listOf("Hello"), failed.unsent)
         assertEquals(0, store.lastSeq(chat.conversationId))
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aKilledTurnIsClosedBeforeTheConversationCarriesOn() {
         val hanging = fake(
@@ -179,6 +197,8 @@ class LiveChatTest {
         done
         """.trimIndent(),
     )
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test
     fun aLocalChatCarriesOnFromTheLibraryAfterARestart() {
@@ -213,6 +233,8 @@ class LiveChatTest {
 
     private fun LiveChat.awaitAsk() = runBlocking { withTimeout(10_000) { asks.first { it.isNotEmpty() } } }.single()
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+
     @Test fun anAskWaitsForItsAnswerAndGoes() {
         val chat = chat(asking)
         chat.send("Go")
@@ -225,6 +247,8 @@ class LiveChatTest {
         assertEquals(listOf("User", "Permission", "Command", "Text", "TurnEnd"), kinds(chat.conversationId))
         chat.stop()
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun anAskTheAgentWithdrawsGoesAway() {
         val chat = chat(
@@ -244,12 +268,16 @@ class LiveChatTest {
         chat.stop()
     }
 
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+
     @Test fun anAgentThatDiesLeavesNoAskBehind() {
         val chat = chat(fake("read -r line\nprintf '%s\\n' '{\"type\":\"control_request\",\"request_id\":\"r1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"input\":{}}}'\nexit 1"))
         chat.send("Go")
         chat.until { it is ChatStatus.Failed }
         assertTrue(chat.asks.value.isEmpty())
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun commandsSurviveARecoveryInPlace() {
         val hanging = fake(
@@ -270,6 +298,8 @@ class LiveChatTest {
         assertEquals(0, recover(store, first.conversationId, AT) { newId -> parserFor(store, newId, first.conversationId) })
         assertEquals(before, entries(first.conversationId))
     }
+
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aNewConversationOpensEmpty() {
         val id = store.newConversation(dir, AT).id
