@@ -41,7 +41,7 @@ class OllamaSetupTest {
         val brew = File("/opt/homebrew/bin/ollama")
         assertEquals(listOf(brew.path, "serve"), OllamaSetup.launchFor("Mac OS X", brew))
         val tray = File(File("Ollama"), "ollama app.exe")
-        assertEquals(listOf(tray.path), OllamaSetup.launchFor("Windows 11", tray), "the tray app starts its own runner")
+        assertEquals(listOf("explorer.exe", tray.path), OllamaSetup.launchFor("Windows 11", tray), "the tray app starts its own runner, opened as a double-click would")
         val cli = File(File("Ollama"), "ollama.exe")
         assertEquals(listOf(cli.path, "serve"), OllamaSetup.launchFor("Windows 11", cli))
         val linux = File("/usr/bin/ollama")

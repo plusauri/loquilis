@@ -157,7 +157,9 @@ public class OllamaSetup(
         public fun launchFor(os: String, found: File?): List<String>? = when {
             found == null -> null
             os.startsWith("Mac") && found.name.endsWith(".app") -> listOf("open", "-g", "-a", found.path)
-            os.startsWith("Windows") && found.name == "ollama app.exe" -> listOf(found.path)
+            // Explorer starts it as a double-click would. Started straight from a program with no console, as
+            // a desktop app is, the tray app comes up but the runner it starts dies at once, with nothing logged.
+            os.startsWith("Windows") && found.name == "ollama app.exe" -> listOf("explorer.exe", found.path)
             else -> listOf(found.path, "serve")
         }
 

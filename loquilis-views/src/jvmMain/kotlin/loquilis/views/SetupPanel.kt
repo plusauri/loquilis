@@ -5,7 +5,13 @@ import plusauri.ui.DialogConfirmButton
 import plusauri.ui.DialogDismissButton
 import androidx.compose.ui.input.key.Key
 import plusauri.ui.ActionPill
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -138,9 +146,9 @@ internal fun SetupPanel(setup: SetupState, onClose: () -> Unit, onBack: () -> Un
     val scope = rememberCoroutineScope()
     val runner = setup.runner
 
-    // Notices Ollama arriving or starting without asking the person to check.
+    // Notices Ollama arriving, starting or stopping without asking the person to check.
     LaunchedEffect(runner, setup.pulling) {
-        while (setup.pulling == null && (runner == RunnerState.NotInstalled || runner == RunnerState.NotRunning)) {
+        while (setup.pulling == null) {
             delay(POLL_MILLIS)
             setup.refresh()
         }
@@ -235,10 +243,22 @@ private fun ModelChoice(model: CatalogModel, recommended: Boolean, setup: SetupS
     val pulling = setup.pulling
     val freeGb = setup.freeDiskGb()
     val roomy = freeGb >= model.downloadGb + DISK_SPARE_GB
+    // Each choice lifts under the pointer, as the agent cards do, so the one about to be clicked is the one that
+    // stands out. The recommended one keeps its accent edge.
+    val shape = RoundedCornerShape(10.dp)
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val edge by animateColorAsState(if (hovered || (recommended && prominent)) palette.accent else palette.line)
+    val edgeWidth by animateDpAsState(if (hovered) 2.dp else 1.dp)
+    val lift by animateDpAsState(if (hovered) 8.dp else 0.dp)
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, if (recommended && prominent) palette.accent else palette.line, RoundedCornerShape(10.dp))
+            .shadow(lift, shape, clip = false)
+            .clip(shape)
+            .hoverable(hover)
+            // Opaque, in the dialog's own color, so the lift's shadow stays outside the card.
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
+            .border(edgeWidth, edge, shape)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
