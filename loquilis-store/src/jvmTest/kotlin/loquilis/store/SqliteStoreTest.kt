@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
@@ -341,21 +342,27 @@ class SqliteStoreTest {
         SqliteStore.open(path).use { store ->
             store.putConversation(conversation())
             val done = AtomicBoolean(false)
+            val written = AtomicLong(0)
             val failures = mutableListOf<Throwable>()
             val writer = thread {
-                runCatching { (1L..2000L).forEach { plain(store, it, "word$it") } }.onFailure { synchronized(failures) { failures += it } }
+                runCatching { (1L..WRITES).forEach { plain(store, it, "word$it"); written.set(it) } }.onFailure { synchronized(failures) { failures += it } }
                 done.set(true)
             }
             var seen = 0L
+            val started = System.nanoTime()
             while (!done.get()) {
                 val last = store.lastSeq(CONVERSATION)
                 assertTrue(last >= seen, "the log never goes backward")
                 seen = last
                 store.entries(CONVERSATION, (last - 5).coerceAtLeast(1)..last)
+                // As a view reads, between pages: a reader that never pauses only measures SQLite's lock retries.
+                Thread.sleep(1)
+                val seconds = (System.nanoTime() - started) / 1_000_000_000
+                check(seconds < 60) { "the writer reached ${written.get()} of $WRITES in $seconds s" }
             }
             writer.join()
             assertEquals(emptyList(), failures)
-            assertEquals(2000, store.lastSeq(CONVERSATION))
+            assertEquals(WRITES, store.lastSeq(CONVERSATION))
         }
     }
 
@@ -408,6 +415,8 @@ class SqliteStoreTest {
         SqliteStore.open(path).close()
         DriverManager.getConnection("jdbc:sqlite:$path").use { it.createStatement().execute("PRAGMA user_version = 99") }
         assertFailsWith<IllegalStateException> { SqliteStore.open(path) }
+        // SQLite removes the write-ahead log when the last connection closes: a refused library is not left open.
+        assertFalse(Files.exists(path.resolveSibling("${path.fileName}-wal")), "the refused library is closed again")
     }
 
     /** A proto field with no column fails here, so the schema cannot quietly fall behind the model. */
@@ -473,3 +482,5 @@ class SqliteStoreTest {
         }
     }
 }
+
+private const val WRITES = 1000L

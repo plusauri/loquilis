@@ -24,10 +24,13 @@ val loquilisVersion = "0.3.1"
 allprojects {
     group = "com.plusauri"
     version = loquilisVersion
-    // A test stuck on something this system lacks fails with its own name, rather than stalling the whole run.
+    // A test stuck on something this system lacks fails with its own name, rather than stalling the whole run. On
+    // its own thread, so a thread blocked in a read the timeout cannot interrupt still fails. CI also logs each
+    // test as it starts, so a hang that outlives even that shows where it is.
     tasks.withType<Test>().configureEach {
         systemProperty("junit.jupiter.execution.timeout.default", "2m")
-        testLogging.events("failed", "skipped")
+        systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
+        if (System.getenv("CI") != null) testLogging.events("started", "failed", "skipped") else testLogging.events("failed", "skipped")
     }
 }
 

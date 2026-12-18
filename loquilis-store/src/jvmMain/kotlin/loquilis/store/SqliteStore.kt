@@ -53,7 +53,15 @@ public class SqliteStore private constructor(
     private var depth = 0
 
     init {
-        Schema.migrate(writer)
+        // A library this version refuses (one from a newer version, say) must not stay open: on Windows an open
+        // connection keeps the file locked, so it could be neither moved nor deleted until the app quits.
+        try {
+            Schema.migrate(writer)
+        } catch (refused: Throwable) {
+            runCatching { writer.close() }
+            runCatching { reader.close() }
+            throw refused
+        }
     }
 
     private fun connect(): Connection = DriverManager.getConnection("jdbc:sqlite:$path").also { c ->
