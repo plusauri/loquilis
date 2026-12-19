@@ -62,7 +62,13 @@ import plusauri.ui.LabeledField
  * conversation with an agent, through its setup when it has one.
  */
 @Composable
-internal fun NewConversationPage(state: LibraryState, canCancel: Boolean, onStart: (agent: String) -> Unit, modifier: Modifier = Modifier) {
+internal fun NewConversationPage(
+    state: LibraryState,
+    canCancel: Boolean,
+    onStart: (agent: String) -> Unit,
+    modifier: Modifier = Modifier,
+    notice: BrandNotice? = null,
+) {
     val palette = LocalPalette.current
     WatchAgents(state, state.featuredAgents + state.moreAgents)
     val default = state.defaultAgent
@@ -81,6 +87,7 @@ internal fun NewConversationPage(state: LibraryState, canCancel: Boolean, onStar
             Text(NEW_CONVERSATION, color = palette.ink, style = type.title, modifier = Modifier.weight(1f))
             if (canCancel) ActionPill("Cancel", ActionKind.Go, onClick = state::cancelChoosing)
         }
+        notice?.let { NoticeLine(it) }
         Column(Modifier.widthIn(max = 560.dp)) {
             NameField(state.newName, { state.newName = it }, placeholder = NAME_PLACEHOLDER, focusKey = state.choosingAsked)
         }
@@ -103,6 +110,23 @@ internal fun NewConversationPage(state: LibraryState, canCancel: Boolean, onStar
         }
     }
 }
+
+/** The host's line, such as what its license adds, on a tinted band with its button at the end. */
+@Composable
+private fun NoticeLine(notice: BrandNotice) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(palette.accent.copy(alpha = NOTICE_TINT))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(notice.text, color = palette.ink, style = type.body, modifier = Modifier.weight(1f))
+        notice.action?.let { ActionPill(it, ActionKind.Go, onClick = notice.onAction) }
+    }
+}
+
+private const val NOTICE_TINT = 0.10f
 
 /** Where the agents that work on files will work: the host's folder, or a folder asked for as one starts. */
 internal fun folderWords(folder: Path?): String {

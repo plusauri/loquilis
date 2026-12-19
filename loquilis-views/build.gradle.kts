@@ -54,3 +54,8 @@ tasks.withType<Test>().configureEach {
     // A small heap is part of the proof: views that hold a conversation whole cannot pass here.
     maxHeapSize = "384m"
 }
+
+// The jar says its version, so the console can name it in its hover card. Run from source, it has none.
+tasks.named<Jar>("jvmJar") {
+    manifest { attributes("Implementation-Title" to "loquilis-views", "Implementation-Version" to project.version.toString()) }
+}

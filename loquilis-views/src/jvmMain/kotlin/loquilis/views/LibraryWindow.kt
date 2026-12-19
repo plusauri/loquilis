@@ -1,74 +1,55 @@
 package loquilis.views
 
-import plusauri.ui.ResizableDialog
-import plusauri.ui.DialogFooter
-import plusauri.ui.DialogConfirmButton
-import plusauri.ui.DialogDismissButton
-import plusauri.ui.OverflowTooltipText
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.MaterialTheme
-import plusauri.ui.ActionKind
-import plusauri.ui.FadingScrollColumn
-import plusauri.ui.bleedEnd
-import plusauri.ui.ActionPill
-import plusauri.ui.ActionPillDensity
-import plusauri.ui.HoverTooltip
-import plusauri.ui.HoverDetailPopup
-import plusauri.ui.HoverFlightState
-import plusauri.ui.LocalHoverFlight
-import plusauri.ui.TableRowCardOptions
-import plusauri.ui.LabeledSlideToggle
-import plusauri.ui.PanelSide
-import plusauri.ui.SlideToggleDefaults
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.TooltipArea
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -82,19 +63,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import loquilis.agents.PermissionAsk
+import loquilis.agents.RunnerState
 import loquilis.model.Conversation
 import loquilis.model.Decision
+import loquilis.store.AgentReadiness
 import loquilis.store.ChatStatus
 import loquilis.store.DataGoes
 import loquilis.store.modelInUse
+import plusauri.ui.ActionKind
+import plusauri.ui.ActionPill
+import plusauri.ui.ActionPillDensity
+import plusauri.ui.DialogConfirmButton
+import plusauri.ui.DialogDismissButton
+import plusauri.ui.DialogFooter
+import plusauri.ui.FadingScrollColumn
+import plusauri.ui.HoverDetailPopup
+import plusauri.ui.HoverFlightState
+import plusauri.ui.HoverTooltip
+import plusauri.ui.LabeledSlideToggle
+import plusauri.ui.LocalHoverFlight
+import plusauri.ui.OverflowTooltipText
+import plusauri.ui.PanelSide
+import plusauri.ui.ResizableDialog
+import plusauri.ui.SlideToggleDefaults
+import plusauri.ui.TableRowCardOptions
+import plusauri.ui.bleedEnd
 
 /** How often a growing conversation is read again. */
 private const val REFRESH_MILLIS = 100L
@@ -242,7 +244,7 @@ private fun Library(state: LibraryState, brand: Brand?, onStart: (agent: String)
             // looking meanwhile.
             if (!state.dialogOpen) {
                 FadingScrollColumn(Modifier.fillMaxSize().padding(28.dp), fadeColor = palette.page, scrollbar = true) {
-                    NewConversationPage(state, canCancel = showing != null, onStart)
+                    NewConversationPage(state, canCancel = showing != null, onStart, notice = brand?.notice)
                 }
             }
         } else {
@@ -284,7 +286,7 @@ private fun Follow(state: LibraryState, showing: ConversationState, id: String) 
 private fun ConversationList(state: LibraryState, brand: Brand?, onNewConversation: () -> Unit, modifier: Modifier) {
     val palette = LocalPalette.current
     Column(modifier) {
-        brand?.let { BrandLine(it) }
+        brand?.let { BrandLine(it, state) }
         // One button however many agents there are. It opens the New conversation page, where it is named too.
         ActionPill(
             "$NEW_CONVERSATION…",
@@ -326,22 +328,31 @@ private fun ConversationList(state: LibraryState, brand: Brand?, onNewConversati
     }
 }
 
-/** The console's mark and name. Hovering over them says which build this is. */
+/**
+ * The console's mark and name. Hovering over them shows what the host says of itself ([Brand.about]), then what the
+ * console finds on this computer, looked at again as the card opens: each agent and whether it can start, the open
+ * models, and where agents work.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BrandLine(brand: Brand) {
+private fun BrandLine(brand: Brand, state: LibraryState) {
     val palette = LocalPalette.current
     HoverTooltip(
-        maxWidth = 360.dp,
+        maxWidth = 420.dp,
         placeBelow = true,
         tooltip = {
+            LaunchedEffect(Unit) { state.checks.check() }
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for ((label, value) in brand.about) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(label, color = palette.muted, style = type.detail, modifier = Modifier.width(84.dp))
-                        Text(value, color = palette.ink, style = type.detail)
-                    }
-                }
+                val rows = brand.about + listOfNotNull(loquilisVersion?.let { "Loquilis" to it })
+                rows.forEach { (label, value) -> AboutRow(label, value) }
+                Text(
+                    "On this computer",
+                    color = palette.muted,
+                    style = type.detail,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = if (rows.isEmpty()) 0.dp else 8.dp),
+                )
+                computerRows(state).forEach { (label, value) -> AboutRow(label, value) }
             }
         },
     ) {
@@ -354,6 +365,40 @@ private fun BrandLine(brand: Brand) {
             Text(brand.name, color = palette.ink, style = type.reading, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+@Composable
+private fun AboutRow(label: String, value: String) {
+    val palette = LocalPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, color = palette.muted, style = type.detail, modifier = Modifier.width(96.dp))
+        Text(value, color = palette.ink, style = type.detail)
+    }
+}
+
+/** What the hover card says of this computer: each shown agent's state, then where agents work. */
+internal fun computerRows(state: LibraryState): List<Pair<String, String>> {
+    val agents = state.agentNames.map { agent ->
+        val readiness = state.checks.readiness[agent]
+        val words = if (state.checks.runsHere(agent) && readiness is AgentReadiness.Ready) {
+            runnerStatus(state.checks.runner)
+        } else {
+            statusWord(readiness)
+        }
+        agentName(agent) to words
+    }
+    val home = System.getProperty("user.home")
+    val folder = state.workFolder?.toString()?.let { if (home != null && it.startsWith(home)) "~" + it.removePrefix(home) else it }
+    return agents + ("Work folder" to (folder ?: "asked for as an agent starts"))
+}
+
+/** An open-model agent's state in a word or two, with its models once it has some. */
+internal fun runnerStatus(runner: RunnerState?): String = when (runner) {
+    null -> "Checking"
+    RunnerState.NotInstalled -> "Ollama not installed"
+    RunnerState.NotRunning -> "Ollama not running"
+    RunnerState.NoModels -> "Ollama running, no model yet"
+    is RunnerState.Ready -> "Ready · " + runner.models.joinToString(", ")
 }
 
 @Composable

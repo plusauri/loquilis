@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import java.io.File
 import java.nio.file.Path
 import javax.imageio.ImageIO
@@ -25,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import loquilis.agents.RunnerState
 import loquilis.store.ClaudeAgent
 import loquilis.store.GrokAgent
 import loquilis.store.SqliteStore
@@ -70,6 +73,28 @@ class NewConversationPageTest {
         onAllNodesWithText("Start")[1].performClick()
         waitUntil(timeoutMillis = 30_000) { started.isNotEmpty() }
         assertEquals(listOf("grok"), started)
+    }
+
+    @Test fun theHostsNoticeHeadsThePageAndItsButtonCallsBack() = runDesktopComposeUiTest(1300, 800) {
+        var upgrades = 0
+        val notice = BrandNotice("Your own plans open with Cogilis.", "Upgrade…") { upgrades++ }
+        val state = LibraryState(store, mapOf("claude" to ready(ClaudeAgent(env = emptyMap()))), onSettings = { kept += it }, networks = { emptyList() })
+        setContent { ConsoleTheme { LibraryWindow(state, Brand("Cogilis", ColorPainter(Color.Red), notice = notice)) { agent, _ -> started += agent } } }
+        showing("Your own plans open with Cogilis.")
+        onNodeWithText("Upgrade…").performClick()
+        waitForIdle()
+        assertEquals(1, upgrades)
+        shot("new-conversation-notice")
+    }
+
+    @Test fun theBrandCardSaysEachAgentsStateAndWhereAgentsWork() {
+        val state = LibraryState(store, mapOf("claude" to ready(ClaudeAgent(env = emptyMap()))), onSettings = { kept += it }, networks = { emptyList() })
+        state.workFolder = Path.of(System.getProperty("user.home"), "cogilis")
+        val rows = computerRows(state).toMap()
+        assertEquals("Checking", rows["Claude"], "not looked at yet")
+        assertEquals("~" + File.separator + "cogilis", rows["Work folder"])
+        assertEquals("Ready · gemma3:1b, qwen3:4b", runnerStatus(RunnerState.Ready(listOf("gemma3:1b", "qwen3:4b"))))
+        assertEquals("Ollama not running", runnerStatus(RunnerState.NotRunning))
     }
 
     @Test fun returnStartsEscapeGoesBackAndCommandNOpens() = runDesktopComposeUiTest(1300, 800) {
