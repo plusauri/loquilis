@@ -10,12 +10,14 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -74,11 +76,20 @@ class LibraryWindowTest {
         val before = store.conversations(100).size
         onNodeWithText("New conversation…").performClick()
         waitForIdle()
+        // Return goes to whatever holds the keys, and the name field takes them a moment after the page opens: pressed
+        // before then, on a slow runner, it started nothing.
+        waitUntil(timeoutMillis = 30_000) { onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isNotEmpty() }
         onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
         // The page stays while the agent is looked at; wait for the new conversation itself.
-        waitUntil(timeoutMillis = 30_000) {
-            (store.conversations(100).size > before && onAllNodesWithText("Send").fetchSemanticsNodes().isNotEmpty()) ||
-                onAllNodesWithText("Not installed").fetchSemanticsNodes().isNotEmpty()
+        try {
+            waitUntil(timeoutMillis = 30_000) {
+                (store.conversations(100).size > before && onAllNodesWithText("Send").fetchSemanticsNodes().isNotEmpty()) ||
+                    onAllNodesWithText("Not installed").fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (timedOut: ComposeTimeoutException) {
+            // Says what was showing, since a CI runner keeps no screenshot.
+            val shown = onRoot().printToString(maxDepth = Int.MAX_VALUE)
+            throw AssertionError("No conversation started (${store.conversations(100).size - before} new). Showing:\n$shown", timedOut)
         }
     }
 
