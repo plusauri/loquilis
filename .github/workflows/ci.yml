@@ -22,8 +22,17 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # --continue so one module's failure still runs (and reports) the rest.
       - name: Test
-        run: ./gradlew :loquilis-model:jvmTest :loquilis-agents:jvmTest :loquilis-store:jvmTest :loquilis-views:jvmTest :app:jvmTest
+        run: ./gradlew --continue :loquilis-model:jvmTest :loquilis-agents:jvmTest :loquilis-store:jvmTest :loquilis-views:jvmTest :app:jvmTest
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-ubuntu-latest
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
       - name: Generated code matches the protos
         run: |
           ./gradlew :loquilis-model:generateCommonMainProtos
@@ -64,4 +73,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports-${{ matrix.os }}
-          path: "**/build/reports/tests/"
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
