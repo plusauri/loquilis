@@ -54,8 +54,13 @@ class HttpChatSessionTest {
         }
     }
 
-    private fun session(model: String? = "m", history: List<ChatMessage> = emptyList(), base: String = url, keepAlive: String? = null) =
-        HttpChatSession(OpenAiChatParser("c1", ContentFactory(blobs), idsInOrder()), base, model, "", history, keepAlive = keepAlive)
+    private fun session(
+        model: String? = "m",
+        history: List<ChatMessage> = emptyList(),
+        base: String = url,
+        keepAlive: String? = null,
+        instructions: String? = null,
+    ) = HttpChatSession(OpenAiChatParser("c1", ContentFactory(blobs), idsInOrder()), base, model, "", history, keepAlive = keepAlive, instructions = instructions)
 
     private fun collected(running: HttpChatSession): Pair<List<Entry>, List<SessionEvent>> {
         val events = runBlocking { withTimeout(10_000) { running.events.toList() } }
@@ -96,6 +101,35 @@ class HttpChatSessionTest {
 
         assertTrue(""""content":"Before"""" in requests[0] && """"content":"One"""" in requests[0], requests[0])
         assertTrue(""""content":"Second answer"""" in requests[1] && """"content":"Two"""" in requests[1], requests[1])
+    }
+
+    @Test fun instructionsGoFirstEachTurnAndAreNeverPartOfTheConversation() {
+        replying(chunk("Answer"), "[DONE]")
+        val running = session(instructions = "You have no tools.")
+        running.send("One")
+        running.send("Two")
+        running.close()
+        val (entries, _) = collected(running)
+
+        for (request in requests) {
+            val messages = kotlinx.serialization.json.Json.parseToJsonElement(request)
+                .let { it as kotlinx.serialization.json.JsonObject }["messages"] as kotlinx.serialization.json.JsonArray
+            val first = messages.first() as kotlinx.serialization.json.JsonObject
+            assertEquals("\"system\"", first["role"].toString(), request)
+            assertEquals("\"You have no tools.\"", first["content"].toString(), request)
+            assertEquals(1, request.split("\"system\"").size - 1, "said once a turn, not carried in the history: $request")
+        }
+        assertEquals(TextRole.TEXT_ROLE_REPLY to "Answer", entries.mapNotNull { (it.body!!.kind as? EntryKind.Text)?.text }.first().let { it.role to blobs.text(it.text) })
+    }
+
+    @Test fun noInstructionsSendsNoSystemMessage() {
+        replying(chunk("Hi"), "[DONE]")
+        val running = session()
+        running.send("Hi")
+        running.close()
+        collected(running)
+
+        assertFalse("\"system\"" in requests.single(), requests.single())
     }
 
     @Test fun theRunnerIsToldHowLongToKeepTheModel() {

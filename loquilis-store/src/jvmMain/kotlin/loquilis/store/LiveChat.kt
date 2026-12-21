@@ -251,9 +251,15 @@ public class LocalChatAgent(
      */
     private val keepAlive: () -> String = { "2m" },
     private val unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
+    /**
+     * What the model is told first, each turn. The default says it has no tools, so it says so when asked about a
+     * file rather than asking for the file's text, and names the agent that can open one. A host may say more.
+     */
+    private val instructions: String = NO_TOOLS_INSTRUCTIONS,
 ) : Agent {
     override val description: String =
-        "A plain chat with an open model that runs on this computer through Ollama. What you write stays here. It reads no files and runs no commands."
+        "A plain chat with an open model that runs on this computer through Ollama. What you write stays here. " +
+            "It cannot open files or run commands, so it cannot read what is in your work folder: for that, use OpenCode with a model that can use tools."
 
     override val needsFolder: Boolean = false
 
@@ -286,12 +292,26 @@ public class LocalChatAgent(
             history = historyOf(conversation.id),
             firstRawSeq = firstRawSeq,
             keepAlive = keepAlive(),
+            instructions = instructions.ifBlank { null },
         )
     }
 
     /** Frees the memory of every model it used, at once, without waiting out [keepAlive]. */
     override fun close() {
         started.mapNotNull { store.conversation(it)?.modelInUse }.toSet().forEach { unload(baseUrl, it) }
+    }
+
+    public companion object {
+        /** What plain chat tells its model by default: it has no tools, and what to say when that matters. */
+        public const val NO_TOOLS_INSTRUCTIONS: String =
+            "You are a plain chat with no tools. You cannot open, read or list files, folders or documents, " +
+                "and you cannot run commands. If someone asks about a file, a folder, a plan or a document they have " +
+                "not pasted here, say plainly that this chat cannot open files, and that they can either paste the " +
+                "text into the chat or start a new conversation with OpenCode and a model that can use tools, which " +
+                "works on the files in their work folder. Do not pretend to have read anything you were not given."
+
+        /** Enough to hold a conversation together, without outgrowing what a small model can read. */
+        private const val RESENT_MESSAGES = 40
     }
 
     private fun historyOf(conversationId: String): List<ChatMessage> = buildList {
@@ -302,10 +322,6 @@ public class LocalChatAgent(
         }
     }.takeLast(RESENT_MESSAGES)
 
-    private companion object {
-        /** Enough to hold a conversation together, without outgrowing what a small model can read. */
-        const val RESENT_MESSAGES = 40
-    }
 }
 
 /** A new conversation. A blank [title] is filled from the first message, as [LiveChat] names one. */

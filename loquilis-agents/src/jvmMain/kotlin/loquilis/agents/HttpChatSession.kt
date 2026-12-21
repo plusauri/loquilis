@@ -46,6 +46,12 @@ public class HttpChatSession(
     firstRawSeq: Long = 1,
     /** How long the runner keeps the model in memory after a reply, as Ollama reads it (`"2m"`). Null leaves its own default. */
     private val keepAlive: String? = null,
+    /**
+     * What the model is told before the conversation, as a `system` message sent each turn and never stored. Plain
+     * chat has no tools, so a model left untold answers a question about a file by asking for its text, as if the
+     * person had forgotten to paste it. Null sends none.
+     */
+    private val instructions: String? = null,
     private val now: () -> Instant = { java.time.Instant.now() },
     private val client: HttpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build(),
 ) : AgentSession {
@@ -167,6 +173,12 @@ public class HttpChatSession(
             put("stream", true)
             putJsonObject("stream_options") { put("include_usage", true) }
             putJsonArray("messages") {
+                instructions?.let { said ->
+                    addJsonObject {
+                        put("role", "system")
+                        put("content", said)
+                    }
+                }
                 for (message in messages) addJsonObject {
                     put("role", message.role)
                     put("content", message.text)

@@ -227,6 +227,8 @@ class LiveChatTest {
 
         val second = seen[1]
         assertTrue("First question" in second && "Answer 1" in second && "Second question" in second, second)
+        // Told it has no tools, so asked about a file it says so rather than asking for the file's text.
+        assertTrue(seen.all { "cannot open, read or list files" in it && "OpenCode" in it }, seen.first())
         assertEquals(2, store.turnCount(conversation.id, conversation.main_branch_id))
         assertEquals("", store.conversation(conversation.id)?.workspace_path)
     }
