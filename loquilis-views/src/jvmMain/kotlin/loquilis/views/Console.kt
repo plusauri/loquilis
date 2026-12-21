@@ -95,6 +95,8 @@ public fun ConsoleWindow(
     theme: @Composable (content: @Composable () -> Unit) -> Unit = { ConsoleTheme(content = it) },
     chooseFolder: FrameWindowScope.() -> Path? = { askForFolder() },
     raise: Int = 0,
+    /** Where an export goes: by default a save dialog over this window, offering [suggested] as the name. */
+    chooseExportFile: FrameWindowScope.(suggested: String) -> Path? = { askWhereToSave(it) },
 ) {
     Window(onCloseRequest = onCloseRequest, state = windowState, title = title, icon = icon) {
         LaunchedEffect(raise) {
@@ -104,12 +106,21 @@ public fun ConsoleWindow(
             window.requestFocus()
         }
         theme {
-            LibraryWindow(state, brand, keys) { agent, model ->
+            LibraryWindow(state, brand, keys, chooseExportFile = { chooseExportFile(it) }) { agent, model ->
                 val folder = if (state.needsFolder(agent)) state.workFolder ?: chooseFolder() else Path.of("")
                 folder?.let { state.newConversation(it, agent, model) }
             }
         }
     }
+}
+
+/** Asks where to save an export, over this window, offering [suggested] as its name. */
+public fun FrameWindowScope.askWhereToSave(suggested: String): Path? {
+    val dialog = FileDialog(window, "Export conversation", FileDialog.SAVE)
+    dialog.file = suggested
+    dialog.isVisible = true
+    val name = dialog.file ?: return null
+    return Path.of(dialog.directory, if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip")
 }
 
 /** Asks where an agent should work, over this window. A Mac's file dialog picks folders only while the property is set. */

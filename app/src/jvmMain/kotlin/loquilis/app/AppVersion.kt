@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 36
-    const val LAST_CHANGE = "Local chat says it cannot open files and points to OpenCode"
+    private const val PATCH = 37
+    const val LAST_CHANGE = "Copy as Markdown and Export… beside a conversation's title"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

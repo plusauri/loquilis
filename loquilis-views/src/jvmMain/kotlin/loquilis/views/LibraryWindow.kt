@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Duration
 import java.time.Instant
+import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -112,6 +113,8 @@ public fun LibraryWindow(
     state: LibraryState,
     brand: Brand? = null,
     keys: KeyBindings = DefaultKeys,
+    /** Asks where to save an export, offering a file name; null saves nothing. The console asks with a save dialog. */
+    chooseExportFile: (suggested: String) -> Path? = { null },
     onNewConversation: (agent: String, model: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -139,6 +142,10 @@ public fun LibraryWindow(
             .focusable(),
     ) {
         LaunchedEffect(state.newConversationAsked) { if (state.newConversationAsked > 0) state.startChoosing() }
+        LaunchedEffect(state.copyAsked) { if (state.copyAsked > 0) state.copyAsMarkdown() }
+        LaunchedEffect(state.exportAsked) { if (state.exportAsked > 0) chooseExportFile(state.exportName())?.let { state.exportTo(it) } }
+        // What a copy or export did shows for a moment, then goes.
+        LaunchedEffect(state.shared) { if (state.shared != null) delay(SHARED_MILLIS).also { state.shared = null } }
         Library(state, brand, onStart = create) { state.startChoosing() }
         state.setup?.let { setup ->
             SetupPanel(setup, onClose = { state.setup = null }, onBack = state::backToChoosing) { model ->
@@ -253,6 +260,21 @@ private fun Library(state: LibraryState, brand: Brand?, onStart: (agent: String)
                 showing,
                 state.inspectorPanel,
                 titleActions = {
+                    state.shared?.let {
+                        Text(it, color = palette.muted, style = type.caption, modifier = Modifier.align(Alignment.CenterVertically))
+                    }
+                    ActionPill(
+                        "Copy as Markdown",
+                        ActionKind.Go,
+                        onClick = { state.perform(ConsoleAction.CopyConversationAsMarkdown) },
+                        density = ActionPillDensity.Thin,
+                    )
+                    ActionPill(
+                        "Export…",
+                        ActionKind.Go,
+                        onClick = { state.perform(ConsoleAction.ExportConversation) },
+                        density = ActionPillDensity.Thin,
+                    )
                     ActionPill(
                         "Rename",
                         ActionKind.Go,
@@ -685,3 +707,6 @@ private const val NETWORK_LOOK_MILLIS = 3_000L
 internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     LabeledSlideToggle(label, on, onChange, colors = SlideToggleDefaults.primaryColors())
 }
+
+/** How long what a copy or export did stays beside the title. */
+private const val SHARED_MILLIS = 4_000L

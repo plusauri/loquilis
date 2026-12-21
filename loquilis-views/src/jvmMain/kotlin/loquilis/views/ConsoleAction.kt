@@ -13,6 +13,8 @@ public enum class ConsoleAction(public val label: String) {
     NewConversation("New conversation"),
     RenameConversation("Rename conversation"),
     DeleteConversation("Delete conversation"),
+    CopyConversationAsMarkdown("Copy conversation as Markdown"),
+    ExportConversation("Export conversation"),
     ToggleConversationList("Show or hide the conversation list"),
     ToggleInspector("Show or hide the inspector"),
 }

@@ -25,6 +25,8 @@ import loquilis.store.Store
 import loquilis.store.newConversation
 import loquilis.store.OfflineOnly
 import loquilis.store.joinedNetworks
+import loquilis.store.conversationMarkdown
+import loquilis.store.exportConversationZip
 
 /**
  * A library in a window: its conversations, the one showing, and the chats running. A chat keeps
@@ -47,6 +49,8 @@ public class LibraryState(
     private val freeDiskGb: () -> Double = OllamaSetup::freeDiskGb,
     /** The agents a newcomer is offered first, side by side; the rest show under "More agents". */
     private val featured: List<String> = FEATURED_AGENTS,
+    /** Where Copy as Markdown puts its text: the system clipboard, unless a test or a host says otherwise. */
+    private val copyText: (String) -> Unit = ::toSystemClipboard,
 ) {
     /** One agent, under the name `claude`: a shorthand for tests, which a console never needs. */
     internal constructor(store: Store, agent: Agent, first: String? = null, now: () -> Instant = { java.time.Instant.now() }) :
@@ -236,6 +240,42 @@ public class LibraryState(
         .filter { it.agent?.cli == agent }
         .firstNotNullOfOrNull { it.modelInUse }
 
+    /** Counts asks to copy the conversation showing, for the window to answer off the UI thread. */
+    public var copyAsked: Int by mutableStateOf(0)
+        private set
+
+    /** Counts asks to export the conversation showing, for the window to answer with a place to save it. */
+    public var exportAsked: Int by mutableStateOf(0)
+        private set
+
+    /** What the last copy or export did, in a few words, shown beside the conversation's title for a moment. */
+    public var shared: String? by mutableStateOf<String?>(null)
+
+    /** Puts the conversation showing on the clipboard as Markdown ([conversationMarkdown]), to paste anywhere. */
+    public suspend fun copyAsMarkdown() {
+        val id = currentId ?: return
+        val markdown = withContext(Dispatchers.IO) { conversationMarkdown(store, id, ::agentName) }
+        copyText(markdown)
+        shared = "Copied as Markdown"
+    }
+
+    /** The name an export of the conversation showing is offered under, safe as a file name on every system. */
+    public fun exportName(): String =
+        (conversations.firstOrNull { it.id == currentId }?.title?.ifBlank { null } ?: "Conversation")
+            .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("\\s+"), " ").trim().take(80) + ".zip"
+
+    /**
+     * Writes the conversation showing to [zip]: its Markdown beside an export that [loquilis.store.importConversation]
+     * reads back ([exportConversationZip]). Thinking stays out, as in every export unless asked for.
+     */
+    public suspend fun exportTo(zip: Path) {
+        val id = currentId ?: return
+        shared = runCatching {
+            withContext(Dispatchers.IO) { exportConversationZip(store, id, zip, now(), ::agentName) }
+            "Exported to ${zip.fileName}"
+        }.getOrElse { "The export failed: ${it.message ?: it::class.simpleName}" }
+    }
+
     /** Counts asks for a new conversation that came by action rather than by the button, for the window to answer. */
     public var newConversationAsked: Int by mutableStateOf(0)
         private set
@@ -326,6 +366,9 @@ public class LibraryState(
             ConsoleAction.ToggleInspector -> inspectorPanel.toggle()
             // Opening the page needs the host, which LibraryWindow brings; see newConversationAsked.
             ConsoleAction.NewConversation -> newConversationAsked++
+            // Both need the window: the clipboard copy runs off the UI thread, the export asks where to save.
+            ConsoleAction.CopyConversationAsMarkdown -> if (currentId != null) copyAsked++
+            ConsoleAction.ExportConversation -> if (currentId != null) exportAsked++
         }
     }
 
@@ -380,3 +423,8 @@ private const val DEFAULT_AGENT = "claude"
 public val FEATURED_AGENTS: List<String> = listOf("claude", "local", "opencode")
 
 internal val Conversation.shownTitle: String get() = title.ifEmpty { NEW_CONVERSATION }
+
+/** Puts [text] on the system clipboard. */
+internal fun toSystemClipboard(text: String) {
+    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+}

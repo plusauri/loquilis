@@ -487,6 +487,26 @@ class LibraryWindowTest {
         state.close()
     }
 
+    @Test fun copyAndExportTakeTheConversationShowing() = runDesktopComposeUiTest(1100, 700) {
+        val held = store.newConversation(dir, java.time.Instant.now(), cli = "local", model = "m", title = "Plovers: notes / v2")
+        val copied = mutableListOf<String>()
+        val offered = mutableListOf<String>()
+        val saved = dir.resolve("exports").resolve("out.zip")
+        val state = LibraryState(store, mapOf("claude" to answers), first = held.id, networks = { emptyList() }, copyText = { copied += it })
+        setContent { ConsoleTheme { LibraryWindow(state, chooseExportFile = { offered += it; saved }) { _, _ -> } } }
+        waitForIdle()
+
+        onNodeWithText("Copy as Markdown").performClick()
+        showing("Copied as Markdown")
+        assertTrue(copied.single().startsWith("# Plovers: notes / v2\n\n- Agent: Local chat · m"), copied.single())
+
+        onNodeWithText("Export…").performClick()
+        showing("Exported to out.zip")
+        assertEquals(listOf("Plovers notes v2.zip"), offered, "a name safe on every system")
+        assertTrue(java.nio.file.Files.size(saved) > 0)
+        state.close()
+    }
+
     @Test fun aConversationWithAnAgentThisConsoleDoesNotOfferIsNeverSentElsewhere() = runDesktopComposeUiTest(1100, 700) {
         val held = store.newConversation(dir, java.time.Instant.now(), cli = "local", model = "m", title = "Kept on this computer")
         val state = LibraryState(store, mapOf("claude" to answers), first = held.id, networks = { emptyList() })
