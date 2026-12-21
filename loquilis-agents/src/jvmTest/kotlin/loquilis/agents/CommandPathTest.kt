@@ -36,8 +36,8 @@ class CommandPathTest {
         val second = File(home, "b")
         tool(second, "claude")
         val found = tool(first, "claude")
-        assertEquals(found, CommandPath.find("claude", listOf(File(home, "empty"), first, second)))
-        assertNull(CommandPath.find("grok", listOf(first, second)))
+        assertEquals(found, CommandPath.find("claude", listOf(File(home, "empty"), first, second), onWindows = false))
+        assertNull(CommandPath.find("grok", listOf(first, second), onWindows = false))
         assertEquals(found, CommandPath.find(found.path, emptyList()), "a path needs no search")
         assertNull(CommandPath.find(File(home, "missing").path, emptyList()))
     }
@@ -61,6 +61,15 @@ class CommandPathTest {
         val found = tool(dir, "opencode.cmd")
         assertEquals(found, CommandPath.find("opencode", listOf(dir), onWindows = true))
         assertNull(CommandPath.find("opencode", listOf(dir), onWindows = false))
+        assertEquals(found, CommandPath.find("opencode.cmd", listOf(dir), onWindows = true), "a name with its ending is taken as it is")
+    }
+
+    @Test fun onWindowsNpmsShScriptIsPassedOverForItsCmd() {
+        val npm = File(home, "npm")
+        tool(npm, "opencode")
+        val cmd = tool(npm, "opencode.cmd")
+        tool(npm, "opencode.ps1")
+        assertEquals(cmd, CommandPath.find("opencode", listOf(npm), onWindows = true), "Windows cannot start the sh script (error 193)")
     }
 
     @DisabledOnOs(OS.WINDOWS, disabledReason = "a Unix PATH and sh scripts")

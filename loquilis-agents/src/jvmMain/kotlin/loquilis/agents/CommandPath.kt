@@ -20,10 +20,20 @@ public object CommandPath {
     /** The folders searched, in order, without repeats. Read once, on first use. */
     public val search: List<File> by lazy { build(System.getenv("PATH"), loginShellPath(), home, System.getenv("APPDATA").takeIf { windows }) }
 
-    /** [name] as a file to run: itself when it is a path, otherwise the first match in [path]. Null when none. */
+    /**
+     * [name] as a file to run: itself when it is a path, otherwise the first match in [path]. Null when none.
+     *
+     * On Windows only names with a program's ending are tried, as Windows itself does: every file there reads as
+     * executable, and `npm install -g` puts an extensionless sh script (`opencode`) beside `opencode.cmd`, which
+     * Windows cannot start (CreateProcess error 193).
+     */
     public fun find(name: String, path: List<File> = search, onWindows: Boolean = windows): File? {
         if (name.contains('/') || name.contains('\\')) return File(name).takeIf { it.canExecute() }
-        val names = if (onWindows) listOf(name, "$name.exe", "$name.cmd", "$name.bat") else listOf(name)
+        val names = when {
+            !onWindows -> listOf(name)
+            WINDOWS_ENDINGS.any { name.endsWith(it, ignoreCase = true) } -> listOf(name)
+            else -> WINDOWS_ENDINGS.map { name + it }
+        }
         return path.firstNotNullOfOrNull { dir -> names.map { File(dir, it) }.firstOrNull { it.isFile && it.canExecute() } }
     }
 
@@ -104,6 +114,7 @@ public object CommandPath {
 
     private fun nullDevice(): File = File(if (windows) "NUL" else "/dev/null")
 
+    private val WINDOWS_ENDINGS = listOf(".exe", ".cmd", ".bat", ".com")
     private const val MARK = "__LOQUILIS_PATH__"
     private const val LOGIN_SECONDS = 5L
 }
