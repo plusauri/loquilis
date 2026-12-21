@@ -372,6 +372,23 @@ public class LibraryState(
         }
     }
 
+    /**
+     * Does what [action] names, once, when a key and the menu both hear one press. A menu line shows its key, and
+     * on some systems the menu then acts on that key as well as the window, so the second of the two within
+     * [ECHO_MILLIS] is taken as the same press.
+     */
+    internal fun perform(action: ConsoleAction, by: AskedBy, atMillis: Long = System.currentTimeMillis()) {
+        val last = lastAsked
+        if (last != null && last.action == action && last.by != by && atMillis - last.atMillis < ECHO_MILLIS) {
+            lastAsked = null
+            return
+        }
+        lastAsked = Asked(action, by, atMillis)
+        perform(action)
+    }
+
+    private var lastAsked: Asked? = null
+
     /** Ends the agent and removes the conversation from this library. What the agent keeps itself stays. */
     public suspend fun confirmDelete() {
         val conversation = deleting ?: return
@@ -428,3 +445,11 @@ internal val Conversation.shownTitle: String get() = title.ifEmpty { NEW_CONVERS
 internal fun toSystemClipboard(text: String) {
     java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
 }
+
+/** What asked for an action: a key the window heard, or a line of the menu bar. */
+internal enum class AskedBy { Key, Menu }
+
+private data class Asked(val action: ConsoleAction, val by: AskedBy, val atMillis: Long)
+
+/** How close a key and a menu line must come to be one press. A person cannot ask twice this fast. */
+internal const val ECHO_MILLIS: Long = 400

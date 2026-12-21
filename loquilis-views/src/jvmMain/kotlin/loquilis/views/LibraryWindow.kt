@@ -134,7 +134,7 @@ public fun LibraryWindow(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val action = keys.actionFor(event)
                 when {
-                    action != null -> true.also { state.perform(action) }
+                    action != null -> true.also { state.perform(action, AskedBy.Key) }
                     else -> false
                 }
             }

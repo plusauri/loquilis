@@ -52,4 +52,4 @@ internal fun KeyEvent.chord(mac: Boolean): KeyChord = KeyChord(
     option = isAltPressed,
 )
 
-private val onMac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")
+internal val onMac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")

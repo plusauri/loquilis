@@ -105,6 +105,7 @@ public fun ConsoleWindow(
             window.toFront()
             window.requestFocus()
         }
+        ConsoleMenuBar(state, keys)
         theme {
             LibraryWindow(state, brand, keys, chooseExportFile = { chooseExportFile(it) }) { agent, model ->
                 val folder = if (state.needsFolder(agent)) state.workFolder ?: chooseFolder() else Path.of("")
