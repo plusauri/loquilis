@@ -256,33 +256,38 @@ private fun Library(state: LibraryState, brand: Brand?, onStart: (agent: String)
             }
         } else {
             key(id) { Follow(state, showing, id) }
-            ConversationWindow(
-                showing,
-                state.inspectorPanel,
-                titleActions = {
-                    state.shared?.let {
-                        Text(it, color = palette.muted, style = type.caption, modifier = Modifier.align(Alignment.CenterVertically))
-                    }
-                    ActionPill(
-                        "Copy as Markdown",
-                        ActionKind.Go,
-                        onClick = { state.perform(ConsoleAction.CopyConversationAsMarkdown) },
-                        density = ActionPillDensity.Thin,
-                    )
-                    ActionPill(
-                        "Export…",
-                        ActionKind.Go,
-                        onClick = { state.perform(ConsoleAction.ExportConversation) },
-                        density = ActionPillDensity.Thin,
-                    )
-                    ActionPill(
-                        "Rename",
-                        ActionKind.Go,
-                        onClick = { state.perform(ConsoleAction.RenameConversation) },
-                        density = ActionPillDensity.Thin,
-                    )
-                },
-            ) { key(id) { Composer(state, id) } }
+            val reading = remember(state.replyProcessors, state.settings.editor) {
+                ReplyReading(state.replyProcessors, SystemOpener(Editor.forTemplate(state.settings.editor)))
+            }
+            CompositionLocalProvider(LocalReplyReading provides reading) {
+                ConversationWindow(
+                    showing,
+                    state.inspectorPanel,
+                    titleActions = {
+                        state.shared?.let {
+                            Text(it, color = palette.muted, style = type.caption, modifier = Modifier.align(Alignment.CenterVertically))
+                        }
+                        ActionPill(
+                            "Copy as Markdown",
+                            ActionKind.Go,
+                            onClick = { state.perform(ConsoleAction.CopyConversationAsMarkdown) },
+                            density = ActionPillDensity.Thin,
+                        )
+                        ActionPill(
+                            "Export…",
+                            ActionKind.Go,
+                            onClick = { state.perform(ConsoleAction.ExportConversation) },
+                            density = ActionPillDensity.Thin,
+                        )
+                        ActionPill(
+                            "Rename",
+                            ActionKind.Go,
+                            onClick = { state.perform(ConsoleAction.RenameConversation) },
+                            density = ActionPillDensity.Thin,
+                        )
+                    },
+                ) { key(id) { Composer(state, id) } }
+            }
         }
     }
 }

@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 37
-    const val LAST_CHANGE = "Copy as Markdown and Export… beside a conversation's title"
+    private const val PATCH = 38
+    const val LAST_CHANGE = "Files and links in a reply: a click opens, a right-click reveals, previews and copies; the editor is a setting"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

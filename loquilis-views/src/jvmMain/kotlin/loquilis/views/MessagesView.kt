@@ -76,26 +76,29 @@ public fun MessagesView(state: ConversationState, list: LazyListState) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            turnItems(
-                first = pager.firstOrdinal,
-                last = pager.lastOrdinal,
-                open = state.openTurns.keys,
-                closed = { ClosedTurn(state, it) },
-                opened = { ordinal ->
-                    val turn = checkNotNull(state.openTurns[ordinal])
-                    items(turn.messages, key = { it.key }) { row -> TurnRow(state, turn, row) }
-                },
-            )
-            if (state.writing.isNotEmpty()) item(key = "writing") { WritingBubble(state.writing) }
+    val workspace = remember(pager.conversation.workspace_path) { pager.conversation.workspace_path.takeIf { it.isNotBlank() }?.let { java.nio.file.Path.of(it) } }
+    CompositionLocalProvider(LocalReplyWorkspace provides workspace) {
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                turnItems(
+                    first = pager.firstOrdinal,
+                    last = pager.lastOrdinal,
+                    open = state.openTurns.keys,
+                    closed = { ClosedTurn(state, it) },
+                    opened = { ordinal ->
+                        val turn = checkNotNull(state.openTurns[ordinal])
+                        items(turn.messages, key = { it.key }) { row -> TurnRow(state, turn, row) }
+                    },
+                )
+                if (state.writing.isNotEmpty()) item(key = "writing") { WritingBubble(state.writing) }
+            }
+            VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
-        VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
     }
 }
 
@@ -155,7 +158,7 @@ private fun AgentBubble(blocks: List<MarkdownBlock>, selected: Boolean, onClick:
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Bubble(palette.agentBubble, RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp), REPLY_WIDTH, selected, onClick) {
-            SelectionContainer { MarkdownView(blocks, palette.agentInk) }
+            ReplyBody(blocks, palette.agentInk)
         }
     }
 }

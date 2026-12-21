@@ -8,7 +8,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import plusauri.ui.EnumSelect
+import plusauri.ui.LabeledField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +50,9 @@ internal fun SettingsCard(state: LibraryState, onClose: () -> Unit) {
         }
         Hint("For Local conversations: longer answers the next message sooner, shorter gives the memory back sooner. OpenCode leaves its model to Ollama, which keeps it five minutes. Quitting frees both.")
 
+        Section("Files in replies")
+        EditorChoice(state)
+
     }
 }
 
@@ -50,3 +65,52 @@ private fun Section(title: String) {
 private fun Hint(text: String) {
     Text(text, color = LocalPalette.current.muted, style = type.detail)
 }
+
+/** What a file in a reply opens in at its line: a known editor, the file's own app, or a link a person writes. */
+@Composable
+private fun EditorChoice(state: LibraryState) {
+    val palette = LocalPalette.current
+    val template = state.settings.editor
+    var custom by remember { mutableStateOf(Editor.forTemplate(template)?.name == CUSTOM) }
+    var written by remember { mutableStateOf(template) }
+    val choices = Editor.known.map { it.name } + listOf(DEFAULT_APP, CUSTOM)
+    val chosen = when {
+        custom -> CUSTOM
+        template.isBlank() -> DEFAULT_APP
+        else -> Editor.forTemplate(template)?.name ?: CUSTOM
+    }
+    LabeledField("Open a file at its line in") {
+        EnumSelect(choices, chosen, onValueChange = { choice ->
+            custom = choice == CUSTOM
+            when (choice) {
+                CUSTOM -> written = template.ifBlank { Editor.standard.template }
+                DEFAULT_APP -> state.change(state.settings.copy(editor = ""))
+                else -> state.change(state.settings.copy(editor = Editor.known.first { it.name == choice }.template))
+            }
+        })
+    }
+    if (custom) {
+        LabeledField("Link") {
+            BasicTextField(
+                value = written,
+                onValueChange = { changed ->
+                    written = changed.replace("\n", "")
+                    if (written.isNotBlank()) state.change(state.settings.copy(editor = written))
+                },
+                singleLine = true,
+                textStyle = type.code.copy(color = palette.ink),
+                cursorBrush = SolidColor(palette.ink),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, palette.line, RoundedCornerShape(8.dp))
+                    .background(palette.page)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+            )
+        }
+        Hint("{path}, {line} and {column} are filled in, as in ${Editor.standard.template}.")
+    }
+    Hint("A click on a file in a reply opens it: at the line in this editor when the reply names one, in the file's own app otherwise. A right-click offers the rest.")
+}
+
+private const val DEFAULT_APP = "Default app"
+private const val CUSTOM = "Custom"

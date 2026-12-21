@@ -207,6 +207,12 @@ public class LibraryState(
      */
     public var workFolder: Path? by mutableStateOf<Path?>(null)
 
+    /**
+     * What every reply is read with, in order: [standardReplyProcessors] unless the host adds its own, such as links
+     * to its own documents. Decision: `doc/decisions/0004-reply-processors.md`.
+     */
+    public var replyProcessors: List<ReplyProcessor> by mutableStateOf(standardReplyProcessors)
+
     public var conversations: List<Conversation> by mutableStateOf(store.conversations(LISTED))
         private set
     public var current: ConversationState? by mutableStateOf(first?.let { ConversationState(store, it) })

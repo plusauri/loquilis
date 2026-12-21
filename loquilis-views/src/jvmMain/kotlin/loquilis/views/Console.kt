@@ -159,6 +159,7 @@ public fun ConsoleSettings.Companion.readFrom(kept: Preferences): ConsoleSetting
     listWidth = kept.getInt(LIST_WIDTH_KEY, ConsoleSettings.LIST_WIDTH),
     inspectorShown = kept.getBoolean(INSPECTOR_SHOWN, true),
     inspectorWidth = kept.getInt(INSPECTOR_WIDTH_KEY, ConsoleSettings.INSPECTOR_WIDTH),
+    editor = kept.get(EDITOR, Editor.standard.template),
 )
 
 /** Keeps these settings in [kept], where [ConsoleSettings.Companion.readFrom] finds them. */
@@ -170,6 +171,7 @@ public fun ConsoleSettings.writeTo(kept: Preferences) {
     kept.putInt(LIST_WIDTH_KEY, listWidth)
     kept.putBoolean(INSPECTOR_SHOWN, inspectorShown)
     kept.putInt(INSPECTOR_WIDTH_KEY, inspectorWidth)
+    kept.put(EDITOR, editor)
 }
 
 private const val OFFLINE_ONLY = "offline_only"
@@ -179,3 +181,4 @@ private const val LIST_SHOWN = "list_shown"
 private const val LIST_WIDTH_KEY = "list_width"
 private const val INSPECTOR_SHOWN = "inspector_shown"
 private const val INSPECTOR_WIDTH_KEY = "inspector_width"
+private const val EDITOR = "editor"

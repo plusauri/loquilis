@@ -20,17 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 /** A reply laid out as a page. */
@@ -45,17 +35,12 @@ internal fun MarkdownView(blocks: List<MarkdownBlock>, ink: Color) {
 private fun MarkdownBlockView(block: MarkdownBlock, ink: Color) {
     val palette = LocalPalette.current
     when (block) {
-        is MarkdownBlock.Paragraph -> Text(annotated(block.runs), color = ink, style = type.reading)
-        is MarkdownBlock.Heading -> Text(
-            annotated(block.runs),
-            color = ink,
-            style = type.heading(block.level),
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        is MarkdownBlock.Paragraph -> ReplyText(block.runs, ink, type.reading)
+        is MarkdownBlock.Heading -> ReplyText(block.runs, ink, type.heading(block.level), Modifier.padding(top = 4.dp))
         is MarkdownBlock.Code -> Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(palette.page).horizontalScroll(rememberScrollState()).padding(10.dp),
         ) {
-            Text(block.text, color = palette.ink, style = type.code, softWrap = false)
+            ReplyText(plainRuns(block.text), palette.ink, type.code, softWrap = false)
         }
         is MarkdownBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(palette.muted))
@@ -90,36 +75,13 @@ private fun MarkdownTable(table: MarkdownBlock.Table, ink: Color) {
 private fun TableRow(cells: List<List<InlineRun>>, ink: Color, bold: Boolean) {
     Row(Modifier.fillMaxWidth()) {
         cells.forEach { cell ->
-            Text(
-                annotated(cell),
-                color = ink,
-                style = type.body,
+            ReplyText(
+                cell,
+                ink,
+                type.body,
+                Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 5.dp),
                 fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 5.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun annotated(runs: List<InlineRun>): AnnotatedString {
-    val palette = LocalPalette.current
-    return buildAnnotatedString {
-        runs.forEach { run ->
-            val style = SpanStyle(
-                fontWeight = if (run.bold) FontWeight.Bold else null,
-                fontStyle = if (run.italic) FontStyle.Italic else null,
-                fontFamily = if (run.code) FontFamily.Monospace else null,
-                background = if (run.code) palette.page else Color.Unspecified,
-                textDecoration = if (run.strike) TextDecoration.LineThrough else null,
-            )
-            val url = run.link
-            if (url == null) {
-                withStyle(style) { append(run.text) }
-            } else {
-                val look = style.copy(color = palette.accent, textDecoration = TextDecoration.Underline)
-                withLink(LinkAnnotation.Url(url, TextLinkStyles(look))) { append(run.text) }
-            }
         }
     }
 }

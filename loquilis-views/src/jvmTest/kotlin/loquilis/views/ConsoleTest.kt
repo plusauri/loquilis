@@ -30,6 +30,7 @@ class ConsoleTest {
             listWidth = 300,
             inspectorShown = false,
             inspectorWidth = 500,
+            editor = "",
         )
         settings.writeTo(kept)
         assertEquals(settings, ConsoleSettings.readFrom(kept))
