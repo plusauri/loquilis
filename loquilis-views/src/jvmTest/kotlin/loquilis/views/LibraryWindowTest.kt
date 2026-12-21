@@ -2,8 +2,6 @@
 
 package loquilis.views
 
-import org.junit.jupiter.api.condition.OS
-import org.junit.jupiter.api.condition.DisabledOnOs
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -27,6 +25,8 @@ import java.nio.file.Path
 import javax.imageio.ImageIO
 import kotlin.io.path.writeText
 import kotlin.test.Test
+import loquilis.testing.FakeScript
+import loquilis.testing.fakeAgent
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -39,26 +39,21 @@ import loquilis.store.SqliteStore
 import loquilis.store.Store
 import loquilis.store.newConversation
 
-/** The window with a shell script standing in for `claude`, and a real library on disk. */
+/** The window with a fake agent (a small JVM program, so it runs on every system) standing in for `claude`, and a real library on disk. */
 class LibraryWindowTest {
     private val dir: Path = tempDir()
     private val store: Store = SqliteStore.open(dir.resolve("library.sqlite"))
 
-    private fun fake(body: String): Agent {
-        val script = dir.resolve("fake-claude.sh")
-        script.writeText("#!/bin/sh\n$body\n")
-        return ClaudeAgent(command = listOf("/bin/sh", script.toString()), env = emptyMap())
-    }
+    private fun fake(script: FakeScript.() -> Unit): Agent = ClaudeAgent(command = fakeAgent(dir.toFile(), script), env = emptyMap())
 
-    private val answers: Agent get() = fake(
-        """
-        printf '%s\n' '{"type":"system","subtype":"init","model":"m","claude_code_version":"2","session_id":"s1","cwd":"$dir"}'
-        while read -r line; do
-          printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Plovers are shorebirds."}]}}'
-          printf '%s\n' '{"type":"result","is_error":false,"result":"Plovers are shorebirds.","total_cost_usd":0.1,"num_turns":1}'
-        done
-        """.trimIndent(),
-    )
+    private val answers: Agent get() = fake {
+        // The folder as a JSON string's contents: on Windows its backslashes are escaped.
+        say("""{"type":"system","subtype":"init","model":"m","claude_code_version":"2","session_id":"s1","cwd":"${dir.toString().replace("\\", "\\\\")}"}""")
+        eachLine {
+            say("""{"type":"assistant","message":{"content":[{"type":"text","text":"Plovers are shorebirds."}]}}""")
+            say("""{"type":"result","is_error":false,"result":"Plovers are shorebirds.","total_cost_usd":0.1,"num_turns":1}""")
+        }
+    }
 
     private fun ComposeUiTest.open(agent: Agent): LibraryState {
         val state = LibraryState(store, agent)
@@ -109,8 +104,6 @@ class LibraryWindowTest {
         ImageIO.write(windowShot(), "png", File(folder, "$name.png"))
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aConversationStartsSendsAndAnswersInTheWindow() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
         showing(NAME_PLACEHOLDER)
@@ -128,8 +121,6 @@ class LibraryWindowTest {
         shot("chat")
         state.close()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun returnSendsAndClearsTheBox() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
@@ -153,20 +144,18 @@ class LibraryWindowTest {
         state.close()
     }
 
-    private val asking: Agent get() = fake(
-        """
-        while read -r line; do
-          printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"rm note.txt"}}]}}'
-          printf '%s\n' '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"rm note.txt"},"description":"Remove the note","tool_use_id":"t1","permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"rm note.txt"}],"behavior":"allow","destination":"localSettings"}]}}'
-          read -r answer
-          case "${'$'}answer" in
-            *allow*) reply="It is gone." ;;
-            *) reply="I left it alone." ;;
-          esac
-          printf '%s\n' "{\"type\":\"result\",\"is_error\":false,\"result\":\"${'$'}reply\",\"num_turns\":1}"
-        done
-        """.trimIndent(),
-    )
+    private val asking: Agent get() = fake {
+        eachLine {
+            say("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"rm note.txt"}}]}}""")
+            say("""{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"rm note.txt"},"description":"Remove the note","tool_use_id":"t1","permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"rm note.txt"}],"behavior":"allow","destination":"localSettings"}]}}""")
+            read()
+            ifLineHolds(
+                "allow",
+                then = { say("""{"type":"result","is_error":false,"result":"It is gone.","num_turns":1}""") },
+                otherwise = { say("""{"type":"result","is_error":false,"result":"I left it alone.","num_turns":1}""") },
+            )
+        }
+    }
 
     private fun ComposeUiTest.ask(state: LibraryState) {
         startConversation()
@@ -176,8 +165,6 @@ class LibraryWindowTest {
         showing("May the agent use Bash?")
         shot("ask")
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun anAskShowsWhatItWantsAndAllowCarriesOn() = runDesktopComposeUiTest(1100, 700) {
         val state = open(asking)
@@ -190,8 +177,6 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun denyTellsTheAgentNo() = runDesktopComposeUiTest(1100, 700) {
         val state = open(asking)
         ask(state)
@@ -199,8 +184,6 @@ class LibraryWindowTest {
         showing("I left it alone.")
         state.close()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aConversationWaitingOnAnAnswerSaysSoInTheList() = runDesktopComposeUiTest(1100, 700) {
         val state = open(asking)
@@ -210,18 +193,14 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun stopShowsOnlyWhileTheAgentWorks() = runDesktopComposeUiTest(1100, 700) {
         val state = open(
-            fake(
-                """
-                read -r line
-                read -r control
-                printf '%s\n' '{"type":"result","is_error":true,"subtype":"error_during_execution","num_turns":1}'
-                read -r never
-                """.trimIndent(),
-            ),
+            fake {
+                read()
+                read()
+                say("""{"type":"result","is_error":true,"subtype":"error_during_execution","num_turns":1}""")
+                hang()
+            },
         )
         startConversation()
         waitForIdle()
@@ -235,8 +214,6 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aReplyIsLaidOutFromItsMarkdown() = runDesktopComposeUiTest(1100, 800) {
         val reply = dir.resolve("reply.json")
         val text = listOf(
@@ -245,7 +222,7 @@ class LibraryWindowTest {
             "| Name | Value |", "|---|---|", "| turns | 3 |", "", "> A quoted line",
         ).joinToString("\\n")
         reply.writeText("""{"type":"result","is_error":false,"result":"$text","num_turns":1}""")
-        val state = open(fake("while read -r line; do cat \"$reply\"; echo; done"))
+        val state = open(fake { eachLine { printFile(reply.toFile()) } })
         startConversation()
         waitForIdle()
         write("Report")
@@ -259,21 +236,17 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aReplyShowsWhileItIsWrittenAndIsNotShownTwice() = runDesktopComposeUiTest(1100, 700) {
         val delta = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Plovers are"}},"parent_tool_use_id":null}"""
         val state = open(
-            fake(
-                """
-                while read -r line; do
-                  printf '%s\n' '$delta'
-                  sleep 0.8
-                  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Plovers are shorebirds."}]}}'
-                  printf '%s\n' '{"type":"result","is_error":false,"result":"Plovers are shorebirds.","num_turns":1}'
-                done
-                """.trimIndent(),
-            ),
+            fake {
+                eachLine {
+                    say(delta)
+                    sleep(800)
+                    say("""{"type":"assistant","message":{"content":[{"type":"text","text":"Plovers are shorebirds."}]}}""")
+                    say("""{"type":"result","is_error":false,"result":"Plovers are shorebirds.","num_turns":1}""")
+                }
+            },
         )
         startConversation()
         waitForIdle()
@@ -287,8 +260,6 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aFastReplyGrowsInViewOnAShortWindow() = runDesktopComposeUiTest(900, 400) {
         val lines = dir.resolve("deltas.jsonl")
         lines.writeText(
@@ -297,16 +268,14 @@ class LibraryWindowTest {
             } + "\n",
         )
         val state = open(
-            fake(
-                """
-                while read -r line; do
-                  while read -r delta; do printf '%s\n' "${'$'}delta"; sleep 0.004; done < "$lines"
-                  sleep 1
-                  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"All done."}]}}'
-                  printf '%s\n' '{"type":"result","is_error":false,"result":"All done.","num_turns":1}'
-                done
-                """.trimIndent(),
-            ),
+            fake {
+                eachLine {
+                    playLines(lines.toFile(), 4)
+                    sleep(1000)
+                    say("""{"type":"assistant","message":{"content":[{"type":"text","text":"All done."}]}}""")
+                    say("""{"type":"result","is_error":false,"result":"All done.","num_turns":1}""")
+                }
+            },
         )
         startConversation()
         waitForIdle()
@@ -322,8 +291,6 @@ class LibraryWindowTest {
         assertTrue(seen.values.all { it }, "it stayed on the newest text: $seen")
         state.close()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun deletingAsksFirstAndThenMovesToAnotherConversation() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
@@ -351,8 +318,6 @@ class LibraryWindowTest {
         assertEquals(first, state.currentId)
         state.close()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun renameGivesTheShowingConversationANewName() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
@@ -385,8 +350,6 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun theLastConversationCanGoToo() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
         startConversation()
@@ -398,8 +361,6 @@ class LibraryWindowTest {
         assertNull(state.currentId)
         state.close()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aKeyAsksForTheActionItIsBoundTo() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
@@ -422,8 +383,6 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aSecondConversationKeepsItsOwnDraft() = runDesktopComposeUiTest(1100, 700) {
         val state = open(answers)
         startConversation()
@@ -440,11 +399,14 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun anAgentKeepsRecordingWhileAnotherConversationShows() = runDesktopComposeUiTest(1100, 700) {
         val state = open(
-            fake("while read -r line; do sleep 0.3; printf '%s\\n' '{\"type\":\"result\",\"is_error\":false,\"result\":\"Done.\",\"num_turns\":1}'; done"),
+            fake {
+                eachLine {
+                    sleep(300)
+                    say("""{"type":"result","is_error":false,"result":"Done.","num_turns":1}""")
+                }
+            },
         )
         startConversation()
         waitForIdle()
@@ -458,8 +420,6 @@ class LibraryWindowTest {
         showing("Done.")
         state.close()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun offlineOnlyHoldsAMessageWhileOnANetworkAndSendsItOnceOff() = runDesktopComposeUiTest(1100, 700) {
         var networks = listOf("en0")
@@ -521,8 +481,6 @@ class LibraryWindowTest {
         state.close()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun offlineOnlyNeverSendsToACompanyAndIsKept() = runDesktopComposeUiTest(1100, 700) {
         val kept = mutableListOf<ConsoleSettings>()
         val state = LibraryState(store, mapOf("claude" to answers), onSettings = { kept += it }, networks = { emptyList() })
@@ -541,8 +499,6 @@ class LibraryWindowTest {
     private fun waiting(readiness: AgentReadiness): Agent = object : Agent by answers {
         override fun readiness() = readiness
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun gettingStartedShowsEachAgentsNextStep() = runDesktopComposeUiTest(1300, 800) {
         val missing = AgentReadiness.NotInstalled("Claude Code", "https://example.invalid/install", "curl -fsSL https://example.invalid/install.sh | bash")

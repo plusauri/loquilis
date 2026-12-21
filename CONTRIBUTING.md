@@ -12,6 +12,8 @@ You need JDK 17 or newer. From the repository root:
 
 CI runs the same tests on every push to `main` and on every pull request. It also checks that the generated Kotlin matches the protos, and runs the schema checks below.
 
+CI runs them on Linux, Windows and macOS. A test that needs an agent's process starts a fake one with `fakeAgent(dir) { … }` from `loquilis-testing` (a small JVM program, not published), never a shell script, so it runs on every system. If it fails on one system only, the run keeps each system's test reports as an artifact.
+
 ## Rules the code keeps
 
 - **The conversation model is defined in protobuf** (`loquilis-model/protobuf/`). The Kotlin generated from it is committed and never edited by hand: change the `.proto`, then run `./gradlew :loquilis-model:generateCommonMainProtos`. CI fails when the two disagree.

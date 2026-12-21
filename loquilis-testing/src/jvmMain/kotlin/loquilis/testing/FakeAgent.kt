@@ -20,6 +20,8 @@ import kotlin.system.exitProcess
  *   started it), `{line}` the last line read, `{args}` the arguments and `{env:NAME}` that variable.
  * - `read` reads a line, and `hang` reads until standard input closes. Input closing ends the program, with 0.
  * - `keep` appends the last line read to a file; `args` writes the arguments, space-separated, to one (`args+` appends).
+ * - `cat` writes a file to standard output as it is; `play` writes a file's lines one at a time, a pause apart (its
+ *   argument the milliseconds, a tab, the file).
  * - `sleep` waits that many milliseconds, `exit` ends with that code, `count` sets where `{n}` starts.
  * - `each` … `end` repeats its steps for every line read until input closes.
  * - `if` … `else` … `end` runs the first part when the last line read holds the argument, else the second.
@@ -104,6 +106,14 @@ public object FakeAgent {
                     "args" -> File(step.arg).writeText(arguments.joinToString(" ") + "\n", Charsets.UTF_8)
                     "args+" -> File(step.arg).appendText(arguments.joinToString(" ") + "\n", Charsets.UTF_8)
                     "sleep" -> Thread.sleep(step.arg.toLong())
+                    "cat" -> out.println(File(step.arg).readText(Charsets.UTF_8))
+                    "play" -> {
+                        val pause = step.arg.substringBefore('\t').toLong()
+                        File(step.arg.substringAfter('\t')).readLines(Charsets.UTF_8).forEach {
+                            out.println(it)
+                            Thread.sleep(pause)
+                        }
+                    }
                     "count" -> n = step.arg.toInt()
                     "exit" -> {
                         out.flush()
@@ -146,6 +156,12 @@ public class FakeScript internal constructor() {
     public fun recordArgs(file: File, append: Boolean = false): Unit = step(if (append) "args+" else "args", file.path)
 
     public fun sleep(millis: Long): Unit = step("sleep", millis.toString())
+
+    /** Writes [file] to standard output as it is, then a line break. */
+    public fun printFile(file: File): Unit = step("cat", file.path)
+
+    /** Writes [file]'s lines one at a time, [millis] apart, as an agent streaming a reply. */
+    public fun playLines(file: File, millis: Long): Unit = step("play", "$millis\t${file.path}")
 
     public fun exit(code: Int): Unit = step("exit", code.toString())
 

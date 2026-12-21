@@ -1,7 +1,5 @@
 package loquilis.store
 
-import org.junit.jupiter.api.condition.OS
-import org.junit.jupiter.api.condition.DisabledOnOs
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.nio.file.Path
@@ -21,33 +19,32 @@ import loquilis.model.Decision
 import loquilis.model.EntryState
 import loquilis.model.Entry
 import loquilis.model.OutcomeStatus
+import loquilis.testing.FakeScript
+import loquilis.testing.fakeAgent
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.api.io.TempDir
 
-/** A chat against a shell script standing in for `claude`, with a real library on disk. */
+/** A chat against a fake agent (a small JVM program, so it runs on every system) standing in for `claude`, with a real library on disk. */
 class LiveChatTest {
     @TempDir
     lateinit var dir: Path
 
     private val store by lazy { SqliteStore.open(dir.resolve("library.sqlite")) }
 
-    private fun fake(body: String): Agent {
-        val script = dir.resolve("fake-claude.sh")
-        script.writeText("#!/bin/sh\n$body\n")
-        return ClaudeAgent(command = listOf("/bin/sh", script.toString()))
-    }
+    private fun fake(script: FakeScript.() -> Unit): Agent = ClaudeAgent(command = fakeAgent(dir.toFile(), script))
+
+    /** [dir] as a JSON string's contents, its backslashes (on Windows) escaped. */
+    private val dirInJson get() = dir.toString().replace("\\", "\\\\")
 
     /** Answers every message, says who it is first, and records its arguments. */
-    private val answers: Agent get() = fake(
-        """
-        echo "$@" >> "$dir/args"
-        printf '%s\n' '{"type":"system","subtype":"init","model":"m","claude_code_version":"2","session_id":"s1","cwd":"$dir"}'
-        while read -r line; do
-          printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Answer"}]}}'
-          printf '%s\n' '{"type":"result","is_error":false,"result":"Answer","total_cost_usd":0.1,"num_turns":1}'
-        done
-        """.trimIndent(),
-    )
+    private val answers: Agent get() = fake {
+        recordArgs(dir.resolve("args").toFile(), append = true)
+        say("""{"type":"system","subtype":"init","model":"m","claude_code_version":"2","session_id":"s1","cwd":"$dirInJson"}""")
+        eachLine {
+            say("""{"type":"assistant","message":{"content":[{"type":"text","text":"Answer"}]}}""")
+            say("""{"type":"result","is_error":false,"result":"Answer","total_cost_usd":0.1,"num_turns":1}""")
+        }
+    }
 
     private fun chat(agent: Agent, id: String = store.newConversation(dir, AT).id) = LiveChat(store, id, agent)
 
@@ -63,8 +60,6 @@ class LiveChatTest {
 
     private fun kinds(id: String) = entries(id).map { it.body!!.kind::class.simpleName }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun anExchangeIsOnDiskAndTheFirstMessageNamesTheConversation() {
         val chat = chat(answers)
         chat.exchange("Tell me about plovers\nand more")
@@ -77,17 +72,13 @@ class LiveChatTest {
         chat.stop()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun whatTheAgentSaysIsWrittenBeforeTheTurnEnds() {
         val chat = chat(
-            fake(
-                """
-                read -r line
-                printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Looking"}]}}'
-                read -r never
-                """.trimIndent(),
-            ),
+            fake {
+                read()
+                say("""{"type":"assistant","message":{"content":[{"type":"text","text":"Looking"}]}}""")
+                hang()
+            },
         )
         chat.send("Go")
         runBlocking { withTimeout(10_000) { chat.written.first { store.lastSeq(chat.conversationId) == 2L } } }
@@ -95,10 +86,13 @@ class LiveChatTest {
         chat.stop()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aMessageSentMidTurnIsCountedAsWaiting() {
-        val slow = fake("while read -r line; do sleep 0.3; printf '%s\\n' '{\"type\":\"result\",\"is_error\":false,\"result\":\"A\",\"num_turns\":1}'; done")
+        val slow = fake {
+            eachLine {
+                sleep(300)
+                say("""{"type":"result","is_error":false,"result":"A","num_turns":1}""")
+            }
+        }
         val chat = chat(slow)
         chat.send("One")
         chat.send("Two")
@@ -107,8 +101,6 @@ class LiveChatTest {
         assertEquals(2, kinds(chat.conversationId).count { it == "User" })
         chat.stop()
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aNewSessionCarriesOnTheStoredConversation() {
         val id = chat(answers).run {
@@ -132,8 +124,6 @@ class LiveChatTest {
         assertTrue("--resume s1" in args[1], args[1])
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aChatRestartsItsAgentAfterItStops() {
         val chat = chat(answers)
         chat.exchange("One")
@@ -143,10 +133,12 @@ class LiveChatTest {
         assertEquals(listOf("User", "Text", "TurnEnd", "User", "Text", "TurnEnd"), kinds(chat.conversationId))
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aCrashGivesBackWhatNeverWentOutAndRecordsWhy() {
-        val crash = fake("read -r line\necho 'it went wrong' >&2\nexit 3")
+        val crash = fake {
+            read()
+            err("it went wrong")
+            exit(3)
+        }
         val chat = chat(crash)
         chat.send("One")
         chat.send("Two")
@@ -157,8 +149,6 @@ class LiveChatTest {
         assertEquals(OutcomeStatus.OUTCOME_STATUS_ERROR, outcome.status)
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun anAgentThatCannotStartGivesTheMessageBack() {
         val chat = chat(ClaudeAgent(command = listOf(dir.resolve("no-such-program").toString())))
         chat.send("Hello")
@@ -167,16 +157,12 @@ class LiveChatTest {
         assertEquals(0, store.lastSeq(chat.conversationId))
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun aKilledTurnIsClosedBeforeTheConversationCarriesOn() {
-        val hanging = fake(
-            """
-            read -r line
-            printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 9"}}]}}'
-            read -r never
-            """.trimIndent(),
-        )
+        val hanging = fake {
+            read()
+            say("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 9"}}]}}""")
+            hang()
+        }
         val first = chat(hanging)
         first.send("Go")
         runBlocking { withTimeout(10_000) { first.written.first { store.lastSeq(first.conversationId) == 2L } } }
@@ -188,17 +174,13 @@ class LiveChatTest {
         assertTrue(dir.resolve("args").readText().isNotEmpty())
     }
 
-    private val asking: Agent get() = fake(
-        """
-        while read -r line; do
-          printf '%s\n' '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"description":"List"}}'
-          read -r answer
-          printf '%s\n' '{"type":"result","is_error":false,"result":"Done","num_turns":1}'
-        done
-        """.trimIndent(),
-    )
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+    private val asking: Agent get() = fake {
+        eachLine {
+            say("""{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"description":"List"}}""")
+            read()
+            say("""{"type":"result","is_error":false,"result":"Done","num_turns":1}""")
+        }
+    }
 
     @Test
     fun aLocalChatCarriesOnFromTheLibraryAfterARestart() {
@@ -235,8 +217,6 @@ class LiveChatTest {
 
     private fun LiveChat.awaitAsk() = runBlocking { withTimeout(10_000) { asks.first { it.isNotEmpty() } } }.single()
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun anAskWaitsForItsAnswerAndGoes() {
         val chat = chat(asking)
         chat.send("Go")
@@ -250,19 +230,15 @@ class LiveChatTest {
         chat.stop()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun anAskTheAgentWithdrawsGoesAway() {
         val chat = chat(
-            fake(
-                """
-                read -r line
-                printf '%s\n' '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}'
-                sleep 0.2
-                printf '%s\n' '{"type":"control_cancel_request","request_id":"r1"}'
-                read -r never
-                """.trimIndent(),
-            ),
+            fake {
+                read()
+                say("""{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}""")
+                sleep(200)
+                say("""{"type":"control_cancel_request","request_id":"r1"}""")
+                hang()
+            },
         )
         chat.send("Go")
         chat.awaitAsk()
@@ -270,27 +246,27 @@ class LiveChatTest {
         chat.stop()
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun anAgentThatDiesLeavesNoAskBehind() {
-        val chat = chat(fake("read -r line\nprintf '%s\\n' '{\"type\":\"control_request\",\"request_id\":\"r1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"input\":{}}}'\nexit 1"))
+        val chat = chat(
+            fake {
+                read()
+                say("""{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}""")
+                exit(1)
+            },
+        )
         chat.send("Go")
         chat.until { it is ChatStatus.Failed }
         assertTrue(chat.asks.value.isEmpty())
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
-
     @Test fun commandsSurviveARecoveryInPlace() {
-        val hanging = fake(
-            """
-            read -r line
-            printf '%s\n' '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}'
-            read -r answer
-            printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Going"}]}}'
-            read -r never
-            """.trimIndent(),
-        )
+        val hanging = fake {
+            read()
+            say("""{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}""")
+            read()
+            say("""{"type":"assistant","message":{"content":[{"type":"text","text":"Going"}]}}""")
+            hang()
+        }
         val first = chat(hanging)
         first.send("Go")
         first.answer(first.awaitAsk(), Decision.DECISION_DENY)
@@ -300,8 +276,6 @@ class LiveChatTest {
         assertEquals(0, recover(store, first.conversationId, AT) { newId -> parserFor(store, newId, first.conversationId) })
         assertEquals(before, entries(first.conversationId))
     }
-
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
 
     @Test fun aNewConversationOpensEmpty() {
         val id = store.newConversation(dir, AT).id
