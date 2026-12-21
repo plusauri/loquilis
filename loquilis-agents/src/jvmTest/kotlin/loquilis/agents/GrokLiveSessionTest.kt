@@ -148,6 +148,8 @@ class GrokLiveSessionTest {
         val s = session(requesting)
         s.send("Go")
         collect(s)
-        assertTrue(""""id":90""" in stdin.readLines().last() && "-32601" in stdin.readLines().last())
+        // The refusal and the prompt race to the agent, so either may come last.
+        val sent = stdin.readLines().drop(2)
+        assertTrue(sent.any { """"id":90""" in it && "-32601" in it }, sent.toString())
     }
 }
