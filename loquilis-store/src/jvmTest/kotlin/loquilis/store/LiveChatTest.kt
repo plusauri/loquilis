@@ -22,6 +22,7 @@ import loquilis.model.OutcomeStatus
 import loquilis.testing.FakeScript
 import loquilis.testing.fakeAgent
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.io.TempDir
 
 /** A chat against a fake agent (a small JVM program, so it runs on every system) standing in for `claude`, with a real library on disk. */
@@ -29,7 +30,13 @@ class LiveChatTest {
     @TempDir
     lateinit var dir: Path
 
-    private val store by lazy { SqliteStore.open(dir.resolve("library.sqlite")) }
+    private val opened = lazy { SqliteStore.open(dir.resolve("library.sqlite")) }
+    private val store by opened
+
+    // Closed after each test: on Windows an open library cannot be deleted with the test's folder.
+    @AfterEach fun closeStore() {
+        if (opened.isInitialized()) store.close()
+    }
 
     private fun fake(script: FakeScript.() -> Unit): Agent = ClaudeAgent(command = fakeAgent(dir.toFile(), script))
 

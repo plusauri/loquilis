@@ -503,7 +503,11 @@ class LibraryWindowTest {
     @Test fun gettingStartedShowsEachAgentsNextStep() = runDesktopComposeUiTest(1300, 800) {
         val missing = AgentReadiness.NotInstalled("Claude Code", "https://example.invalid/install", "curl -fsSL https://example.invalid/install.sh | bash")
         // A sign-in that waits, as a real one waits on the browser.
-        val signedOut = AgentReadiness.SignedOut(listOf("/bin/sh", "-c", "echo 'Open https://example.invalid/device'; sleep 30"), "Not signed in to xAI")
+        val signIn = fakeAgent(dir.toFile()) {
+            say("Open https://example.invalid/device")
+            sleep(30_000)
+        }
+        val signedOut = AgentReadiness.SignedOut(signIn, "Not signed in to xAI")
         val state = LibraryState(store, mapOf("claude" to waiting(missing), "grok" to waiting(signedOut), "local" to answers))
         setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> state.newConversation(dir) } } }
         showing(NAME_PLACEHOLDER)
