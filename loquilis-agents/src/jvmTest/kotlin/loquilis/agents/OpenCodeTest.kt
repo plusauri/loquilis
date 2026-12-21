@@ -1,10 +1,9 @@
 package loquilis.agents
 
-import org.junit.jupiter.api.condition.OS
-import org.junit.jupiter.api.condition.DisabledOnOs
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import loquilis.testing.fakeAgent
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -106,23 +105,25 @@ class OpenCodeTest {
         assertEquals("OpenCode could not use ollama/gemma4:e2b: unknown model", refused.refused)
     }
 
-    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
     @Test fun theProcessIsToldToAskFirstAndToKeepToLocalModels() {
         val dir = Files.createTempDirectory("opencode").toFile()
         val seen = File(dir, "seen")
-        val script = File(dir, "fake-opencode.sh").apply {
-            writeText(
-                """
-                #!/bin/sh
-                { echo "args: $@"; echo "config: ${'$'}OPENCODE_CONFIG_CONTENT"; echo "free: ${'$'}OPENCODE_DISABLE_FREE_MODELS"; echo "claude: ${'$'}OPENCODE_DISABLE_CLAUDE_CODE"; } > "${seen.path}"
-                read -r line; printf '%s\n' '$initialized'
-                read -r line; printf '%s\n' '$opened'
-                read -r line; echo "${'$'}line" >> "${seen.path}"; printf '%s\n' '$modelSet'
-                read -r line; echo "${'$'}line" >> "${seen.path}"
-                """.trimIndent(),
-            )
+        val fake = fakeAgent(dir) {
+            note(seen, "args: {args}")
+            note(seen, "config: {env:OPENCODE_CONFIG_CONTENT}")
+            note(seen, "free: {env:OPENCODE_DISABLE_FREE_MODELS}")
+            note(seen, "claude: {env:OPENCODE_DISABLE_CLAUDE_CODE}")
+            read()
+            say(initialized)
+            read()
+            say(opened)
+            read()
+            keep(seen)
+            say(modelSet)
+            read()
+            keep(seen)
         }
-        val running = OpenCodeLiveSession(parser, dir, model = "ollama/gemma4:e2b", command = listOf("/bin/sh", script.path))
+        val running = OpenCodeLiveSession(parser, dir, model = "ollama/gemma4:e2b", command = fake)
         running.send("Hi")
         running.close()
         runBlocking { withTimeout(10_000) { running.events.toList() } }

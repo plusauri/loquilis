@@ -25,6 +25,7 @@ include(":loquilis-agents")
 include(":loquilis-store")
 include(":loquilis-views")
 include(":app")
+include(":loquilis-testing")
 
 /**
  * The general controls come from the ui-kit, `plusauri/ui-kit` (package `plusauri.ui`), released to Maven

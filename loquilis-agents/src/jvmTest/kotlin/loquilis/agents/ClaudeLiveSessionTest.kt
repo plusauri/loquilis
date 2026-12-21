@@ -1,9 +1,8 @@
 package loquilis.agents
 
-import org.junit.jupiter.api.condition.OS
-import org.junit.jupiter.api.condition.DisabledOnOs
 import java.io.File
 import java.nio.file.Files
+import loquilis.testing.fakeAgent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -18,31 +17,21 @@ import loquilis.model.Decision
 import loquilis.model.EntryState
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 
-/** The process side, with a shell script standing in for `claude`. */
-@DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in agent is a sh script")
+/** The process side, with a fake agent (a small JVM program, so it runs on every system) standing in for `claude`. */
 class ClaudeLiveSessionTest {
     private val dir: File = Files.createTempDirectory("loquilis-session").toFile().also { it.deleteOnExit() }
+    private val stdin = File(dir, "stdin")
 
-    /** A script that answers each line on stdin as `claude` would, and records what it was sent. */
-    private fun fake(body: String): List<String> {
-        val script = File.createTempFile("fake-claude", ".sh", dir)
-        script.writeText("#!/bin/sh\n$body\n")
-        return listOf("/bin/sh", script.path)
+    /** Answers each line on stdin as `claude` would, and records what it was sent. */
+    private val answers = fakeAgent(dir) {
+        recordArgs(File(dir, "args"))
+        say("""{"type":"system","subtype":"init","model":"m","claude_code_version":"2","cwd":"/w"}""")
+        eachLine {
+            keep(stdin)
+            say("""{"type":"assistant","message":{"content":[{"type":"text","text":"Answer"}]},"timestamp":"2026-11-02T02:41:34.647Z"}""")
+            say("""{"type":"result","is_error":false,"result":"Answer","total_cost_usd":0.1,"num_turns":1}""")
+        }
     }
-
-    private val answers = fake(
-        """
-        echo "$@" > "${File(dir, "args").path}"
-        printf '%s\n' '{"type":"system","subtype":"init","model":"m","claude_code_version":"2","cwd":"/w"}'
-        n=0
-        while read -r line; do
-          n=$((n + 1))
-          printf '%s\n' "${'$'}line" >> "${File(dir, "stdin").path}"
-          printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Answer"}]},"timestamp":"2026-11-02T02:41:34.647Z"}'
-          printf '%s\n' '{"type":"result","is_error":false,"result":"Answer","total_cost_usd":0.1,"num_turns":1}'
-        done
-        """.trimIndent(),
-    )
 
     private fun session(command: List<String>): ClaudeLiveSession {
         val parser = ClaudeStreamParser("c1", ContentFactory(MemoryBlobs()), idsInOrder())
@@ -64,34 +53,35 @@ class ClaudeLiveSessionTest {
 
         val args = File(dir, "args").readText()
         assertTrue("--input-format stream-json --output-format stream-json --verbose --include-partial-messages --model a-model" in args, args)
-        val sent = File(dir, "stdin").readLines()
+        val sent = stdin.readLines()
         assertEquals(2, sent.size)
         assertTrue("""First \"quoted\"""" in sent[0], sent[0])
     }
 
     @Test fun aMessageSentMidTurnWaitsForTheTurnToEnd() {
-        val slow = fake(
-            """
-            while read -r line; do
-              sleep 0.2
-              printf '%s\n' "${'$'}line" >> "${File(dir, "stdin").path}"
-              printf '%s\n' '{"type":"result","is_error":false,"result":"Answer","num_turns":1}'
-            done
-            """.trimIndent(),
-        )
+        val slow = fakeAgent(dir) {
+            eachLine {
+                sleep(200)
+                keep(stdin)
+                say("""{"type":"result","is_error":false,"result":"Answer","num_turns":1}""")
+            }
+        }
         val s = session(slow)
         s.send("One")
         s.send("Two")
         s.send("Three")
-        assertEquals(0, if (File(dir, "stdin").exists()) File(dir, "stdin").readLines().size else 0, "nothing has gone past the first turn yet")
+        assertEquals(0, if (stdin.exists()) stdin.readLines().size else 0, "nothing has gone past the first turn yet")
         s.close()
         val events = collect(s)
-        assertEquals(3, File(dir, "stdin").readLines().size)
+        assertEquals(3, stdin.readLines().size)
         assertEquals(emptyList(), assertIs<SessionEvent.Ended>(events.last()).unsent)
     }
 
     @Test fun aCrashReportsTheMessagesItNeverReached() {
-        val crash = fake("read -r line\nexit 1")
+        val crash = fakeAgent(dir) {
+            read()
+            exit(1)
+        }
         val s = session(crash)
         s.send("One")
         s.send("Two")
@@ -114,14 +104,12 @@ class ClaudeLiveSessionTest {
     }
 
     @Test fun aCrashEndsTheSessionAndInterruptsTheRunningCall() {
-        val crash = fake(
-            """
-            read -r line
-            printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 9"}}]},"timestamp":"2026-11-02T02:41:34.647Z"}'
-            echo "it went wrong" >&2
-            exit 3
-            """.trimIndent(),
-        )
+        val crash = fakeAgent(dir) {
+            read()
+            say("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 9"}}]},"timestamp":"2026-11-02T02:41:34.647Z"}""")
+            err("it went wrong")
+            exit(3)
+        }
         val s = session(crash)
         s.send("Hello")
         val events = collect(s)
@@ -132,16 +120,14 @@ class ClaudeLiveSessionTest {
         assertEquals(EntryState.ENTRY_STATE_INTERRUPTED, entries.last().state)
     }
 
-    private val asks = fake(
-        """
-        read -r line
-        printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}'
-        printf '%s\n' '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"ls"},"description":"List files","tool_use_id":"t1","permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"ls *"}],"behavior":"allow","destination":"localSettings"},{"type":"addDirectories","directories":["/w"],"destination":"session"}]}}'
-        read -r answer
-        printf '%s\n' "${'$'}answer" >> "${File(dir, "stdin").path}"
-        printf '%s\n' '{"type":"result","is_error":false,"result":"Done","num_turns":1}'
-        """.trimIndent(),
-    )
+    private val asks = fakeAgent(dir) {
+        read()
+        say("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}""")
+        say("""{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"ls"},"description":"List files","tool_use_id":"t1","permission_suggestions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"ls *"}],"behavior":"allow","destination":"localSettings"},{"type":"addDirectories","directories":["/w"],"destination":"session"}]}}""")
+        read()
+        keep(stdin)
+        say("""{"type":"result","is_error":false,"result":"Done","num_turns":1}""")
+    }
 
     private fun askAndAnswer(decision: Decision): Pair<List<SessionEvent>, String> {
         val s = session(asks)
@@ -156,7 +142,7 @@ class ClaudeLiveSessionTest {
         }
         s.send("Go")
         reader.join(10_000)
-        return seen.toList() to File(dir, "stdin").readText()
+        return seen.toList() to stdin.readText()
     }
 
     @Test fun anAskIsRecordedAndAnAllowGoesBackWithTheInput() {
@@ -187,22 +173,20 @@ class ClaudeLiveSessionTest {
     }
 
     @Test fun anInterruptIsRecordedAndSent() {
-        val stoppable = fake(
-            """
-            read -r line
-            read -r control
-            printf '%s\n' "${'$'}control" >> "${File(dir, "stdin").path}"
-            printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"interrupt-1","response":{"still_queued":[]}}}'
-            printf '%s\n' '{"type":"result","is_error":true,"subtype":"error_during_execution","num_turns":1}'
-            """.trimIndent(),
-        )
+        val stoppable = fakeAgent(dir) {
+            read()
+            read()
+            keep(stdin)
+            say("""{"type":"control_response","response":{"subtype":"success","request_id":"interrupt-1","response":{"still_queued":[]}}}""")
+            say("""{"type":"result","is_error":true,"subtype":"error_during_execution","num_turns":1}""")
+        }
         val s = session(stoppable)
         s.send("Go")
         s.interrupt()
         s.close()
         val entries = EntryLog().also { log -> collect(s).filterIsInstance<SessionEvent.Parsed>().forEach { log.apply(it.output) } }.entries
         assertEquals(listOf("User", "Command", "TurnEnd"), entries.map { it.body!!.kind::class.simpleName })
-        assertTrue(""""subtype":"interrupt"""" in File(dir, "stdin").readText())
+        assertTrue(""""subtype":"interrupt"""" in stdin.readText())
     }
 
     @Test fun anInterruptWithNothingRunningDoesNothing() {
