@@ -319,6 +319,37 @@ class LiveChatTest {
         assertEquals(listOf(EntryState.ENTRY_STATE_COMPLETE, EntryState.ENTRY_STATE_INTERRUPTED, EntryState.ENTRY_STATE_COMPLETE), ends)
     }
 
+    /**
+     * The real OpenCode on a real Ollama model, which costs nothing but needs both installed and the model downloaded
+     * (`LOQUILIS_LOCAL_MODEL`, `gemma4:e2b` by default), so it runs only with LOQUILIS_LOCAL=1. Prepared, the chosen
+     * model's 32k copy is loaded before anything is sent, and OpenCode answers on it, its first prompt and all.
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "LOQUILIS_LOCAL", matches = "1")
+    fun theRealOpenCodeAnswersOnTheModelsCopyWithA32kContext() {
+        val model = System.getenv("LOQUILIS_LOCAL_MODEL") ?: "gemma4:e2b"
+        val agent = OpenCodeAgent()
+        val id = store.newConversation(dir, AT, cli = "opencode", model = model).id
+        val chat = LiveChat(store, id, agent)
+        val started = System.currentTimeMillis()
+        chat.prepare()
+        assertEquals(ChatStatus.Loading, chat.status.value)
+        runBlocking { withTimeout(300_000) { chat.status.first { it == ChatStatus.Idle } } }
+        println("LOCAL loaded in ${System.currentTimeMillis() - started} ms")
+        val loaded = java.net.URI.create("http://localhost:11434/api/ps").toURL().readText()
+        assertTrue(""""${loquilis.agents.Ollama.contextCopyName(model)}"""" in loaded && """"context_length":32768""" in loaded, loaded)
+        val asked = System.currentTimeMillis()
+        chat.send("Reply with only the word OK. Use no tools.")
+        runBlocking { withTimeout(300_000) { chat.status.first { it is ChatStatus.Idle || it is ChatStatus.Failed } } }
+        println("LOCAL answered in ${System.currentTimeMillis() - asked} ms")
+        chat.stop()
+        agent.close()
+        val conversation = store.conversation(id)!!
+        assertTrue(conversation.outcome?.status != OutcomeStatus.OUTCOME_STATUS_ERROR, conversation.outcome?.reason.orEmpty())
+        assertTrue("Text" in kinds(id), kinds(id).toString())
+        assertEquals("ollama/$model", conversation.modelInUse, "the copy reads as the model chosen")
+    }
+
     /** The real Grok: it asks despite settings that approve everything, stops, and remembers across a restart. Costs a few cents. */
     @Test
     @EnabledIfEnvironmentVariable(named = "LOQUILIS_LIVE", matches = "1")

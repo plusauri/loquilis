@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 38
-    const val LAST_CHANGE = "Files and links in a reply: a click opens, a right-click reveals, previews and copies; the editor is a setting"
+    private const val PATCH = 39
+    const val LAST_CHANGE = "Local models run on a 32k copy and load when a conversation opens: Loading the model…"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

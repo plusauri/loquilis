@@ -593,6 +593,11 @@ private fun Composer(state: LibraryState, id: String) {
         if (refused == null) state.drafts.remove(id)
     }
 
+    // The model loads while the person reads and types, not after they send: on opening, and on typing after a pause
+    // long enough for it to have been let go of. The chat ignores the calls it does not need.
+    LaunchedEffect(id) { chat.prepare() }
+    LaunchedEffect(id, text.isEmpty()) { if (text.isNotEmpty()) chat.prepare() }
+
     LaunchedEffect(status) {
         val unsent = (status as? ChatStatus.Failed)?.unsent.orEmpty()
         if (unsent.isNotEmpty() && state.drafts[id].isNullOrEmpty()) state.drafts[id] = unsent.joinToString("\n\n")
@@ -664,6 +669,7 @@ private fun Composer(state: LibraryState, id: String) {
 
 internal fun statusLine(status: ChatStatus, now: Instant): String? = when (status) {
     ChatStatus.Idle -> null
+    ChatStatus.Loading -> "Loading the model…"
     is ChatStatus.Working -> {
         val working = "Working… ${wholeSeconds(Duration.between(status.since, now).seconds.coerceAtLeast(0))}"
         when (status.waiting) {

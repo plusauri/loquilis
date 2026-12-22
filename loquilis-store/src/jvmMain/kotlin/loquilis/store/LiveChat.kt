@@ -40,6 +40,12 @@ public sealed interface ChatStatus {
     /** Nothing running. A message starts or carries on the agent. */
     public data object Idle : ChatStatus
 
+    /**
+     * Nothing running, and the model is being loaded ahead of the first message ([LiveChat.prepare]), which on a
+     * cold start can take a minute. A message sent meanwhile goes as usual and waits for the load.
+     */
+    public data object Loading : ChatStatus
+
     /** The agent is on a turn, with [waiting] more messages to go when it ends. */
     public data class Working(val waiting: Int, val since: Instant) : ChatStatus
 
@@ -76,8 +82,45 @@ public interface Agent {
      */
     public fun readiness(): AgentReadiness = AgentReadiness.Ready()
 
+    /**
+     * Gets [conversation]'s model ready before its first message, such as loading a local model, so the wait falls
+     * while the person types. It may take as long as a load does, so call it off the UI thread. Best effort: what
+     * fails here shows again, and is reported, when a message starts the agent. The default has nothing to do.
+     */
+    public fun prepare(conversation: Conversation) {}
+
     /** Lets go of what the agent holds beyond its sessions, such as a model in memory, as the console closes. */
     public fun close() {}
+}
+
+/**
+ * The copies of Ollama models with a longer context ([Ollama.makeContextCopy]) that an agent runs on, made once each
+ * while the console is open. When Ollama will not make one, the model itself is used, as before there were copies:
+ * on a computer whose Ollama gives it a long enough context anyway that still works.
+ */
+internal class ContextCopies(
+    private val baseUrl: String,
+    private val make: (baseUrl: String, model: String) -> String,
+    private val load: (baseUrl: String, model: String, keepAlive: String) -> Unit,
+) {
+    private val made = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The models it has handed out, which [Agent.close] lets go of. */
+    val used: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** The model to run in place of [model], a local Ollama model's name with no provider before it. */
+    fun runOn(model: String): String {
+        val running = if (Ollama.isCloudModel(model) || !Ollama.isLoopback(baseUrl)) model
+        else made[model] ?: runCatching { make(baseUrl, model) }.getOrNull()?.also { made[model] = it } ?: model
+        used += running
+        return running
+    }
+
+    /** Makes [model]'s copy if need be and loads it for [keepAlive]. Throws when Ollama cannot. */
+    fun prepare(model: String, keepAlive: String) {
+        if (Ollama.isCloudModel(model) || !Ollama.isLoopback(baseUrl)) return
+        load(baseUrl, runOn(model), keepAlive)
+    }
 }
 
 /**
@@ -190,6 +233,10 @@ public class OpenCodeAgent(
     private val command: List<String> = listOf("opencode"),
     private val ollamaUrl: String = "http://localhost:11434",
     private val unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
+    /** How long Ollama keeps the model after [prepare] loads it, as Ollama reads it (`"5m"`). */
+    private val keepAlive: () -> String = { "5m" },
+    makeCopy: (baseUrl: String, model: String) -> String = { url, model -> Ollama.makeContextCopy(url, model) },
+    load: (baseUrl: String, model: String, keepAlive: String) -> Unit = { url, model, alive -> Ollama.load(url, model, alive) },
 ) : Agent {
     override val description: String =
         "OpenCode, an open-source coding agent, with a model that runs on this computer through Ollama. It works in a folder you choose, and its tools reach the network only when you allow them."
@@ -201,7 +248,7 @@ public class OpenCodeAgent(
         if (CommandPath.find(command.first()) != null) AgentReadiness.Ready("Installed")
         else AgentReadiness.NotInstalled("OpenCode", "https://opencode.ai/docs", installLine("curl -fsSL https://opencode.ai/v2/install | bash", null))
 
-    private val used = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val copies = ContextCopies(ollamaUrl, makeCopy, load)
 
     override fun dataGoes(conversation: Conversation?): DataGoes {
         val model = conversation?.modelInUse ?: return DataGoes.Unknown
@@ -212,22 +259,32 @@ public class OpenCodeAgent(
     override fun parser(conversationId: String, blobs: BlobSink, newId: () -> String): AgentParser =
         AcpParser(conversationId, ContentFactory(blobs), newId, adapter = "opencode-acp")
 
+    /**
+     * Runs on the chosen model's copy with a 32k context ([Ollama.makeContextCopy]), declared to OpenCode so it is
+     * there at once. OpenCode reaches Ollama through its OpenAI-style address, which ignores a context asked for per
+     * request, and on a GPU under 24 GB Ollama's own 4096 is shorter than OpenCode's first prompt.
+     */
     override fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession {
-        val model = conversation.modelInUse?.let { if ('/' in it) it else "ollama/$it" }
-        model?.let(::ollamaModel)?.let(used::add)
+        val chosen = conversation.modelInUse?.let { if ('/' in it) it else "ollama/$it" }
+        val local = chosen?.let(::ollamaModel)?.let(copies::runOn)
         return OpenCodeLiveSession(
             parser,
             File(conversation.workspace_path),
-            model = model,
+            model = local?.let { "ollama/$it" } ?: chosen,
             resume = conversation.agent?.agent_session_id?.ifEmpty { null },
             firstRawSeq = firstRawSeq,
             command = command,
+            environment = OpenCodeLiveSession.environment(ollamaUrl, listOfNotNull(local?.takeIf(Ollama::isContextCopy))),
         )
+    }
+
+    override fun prepare(conversation: Conversation) {
+        conversation.modelInUse?.let(::ollamaModel)?.let { copies.prepare(it, keepAlive()) }
     }
 
     /** OpenCode leaves the model to Ollama, which would hold it five minutes after Loquilis closes. */
     override fun close() {
-        used.forEach { unload(ollamaUrl, it) }
+        copies.used.forEach { unload(ollamaUrl, it) }
     }
 
     /** The Ollama model in [model], with or without OpenCode's `ollama/`, or null for another provider's. */
@@ -256,6 +313,8 @@ public class LocalChatAgent(
      * file rather than asking for the file's text, and names the agent that can open one. A host may say more.
      */
     private val instructions: String = NO_TOOLS_INSTRUCTIONS,
+    makeCopy: (baseUrl: String, model: String) -> String = { url, model -> Ollama.makeContextCopy(url, model) },
+    load: (baseUrl: String, model: String, keepAlive: String) -> Unit = { url, model, alive -> Ollama.load(url, model, alive) },
 ) : Agent {
     override val description: String =
         "A plain chat with an open model that runs on this computer through Ollama. What you write stays here. " +
@@ -263,8 +322,8 @@ public class LocalChatAgent(
 
     override val needsFolder: Boolean = false
 
-    /** The conversations this agent has run, whose models it lets go of when the console closes. */
-    private val started = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The models this agent has run on, which it lets go of when the console closes. */
+    private val copies = ContextCopies(baseUrl, makeCopy, load)
 
     /**
      * On this computer when the runner is, and the model is not one the runner forwards to its maker's cloud.
@@ -282,12 +341,12 @@ public class LocalChatAgent(
     override fun parser(conversationId: String, blobs: BlobSink, newId: () -> String): AgentParser =
         OpenAiChatParser(conversationId, ContentFactory(blobs), newId)
 
+    /** Runs on the chosen model's copy with a 32k context, as OpenCode does, so a long conversation still fits. */
     override fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession {
-        started += conversation.id
         return HttpChatSession(
             parser,
             baseUrl,
-            model = conversation.modelInUse,
+            model = conversation.modelInUse?.let(copies::runOn),
             workspace = conversation.workspace_path,
             history = historyOf(conversation.id),
             firstRawSeq = firstRawSeq,
@@ -296,9 +355,13 @@ public class LocalChatAgent(
         )
     }
 
+    override fun prepare(conversation: Conversation) {
+        conversation.modelInUse?.let { copies.prepare(it, keepAlive()) }
+    }
+
     /** Frees the memory of every model it used, at once, without waiting out [keepAlive]. */
     override fun close() {
-        started.mapNotNull { store.conversation(it)?.modelInUse }.toSet().forEach { unload(baseUrl, it) }
+        copies.used.forEach { unload(baseUrl, it) }
     }
 
     public companion object {
@@ -357,6 +420,8 @@ public class LiveChat(
     private var reader: Thread? = null
     private var turnsToGo = 0
     private var stopping = false
+    private var preparing = false
+    private var lastPrepared = 0L
 
     private val currentStatus = MutableStateFlow<ChatStatus>(ChatStatus.Idle)
     private val waitingAsks = MutableStateFlow<List<PermissionAsk>>(emptyList())
@@ -385,6 +450,30 @@ public class LiveChat(
             turnsToGo++
             val since = (currentStatus.value as? ChatStatus.Working)?.since ?: now()
             currentStatus.value = ChatStatus.Working(turnsToGo - 1, since)
+        }
+    }
+
+    /**
+     * Gets the model ready before the first message ([Agent.prepare]), on a thread of its own, showing
+     * [ChatStatus.Loading] while it does if nothing else is under way. Called again while one is under way, or within
+     * [PREPARE_AGAIN_MILLIS] of the last one that worked, it does nothing, so a view may call it as often as it likes:
+     * when a conversation opens, and when the person starts typing after a pause.
+     */
+    public fun prepare() {
+        val conversation = synchronized(lock) {
+            val recent = System.currentTimeMillis() - lastPrepared < PREPARE_AGAIN_MILLIS
+            if (preparing || recent || session != null) return
+            preparing = true
+            if (currentStatus.value == ChatStatus.Idle) currentStatus.value = ChatStatus.Loading
+            store.conversation(conversationId)
+        }
+        thread(isDaemon = true, name = "prepare-$conversationId") {
+            val worked = conversation != null && runCatching { agent.prepare(conversation) }.isSuccess
+            synchronized(lock) {
+                preparing = false
+                if (worked) lastPrepared = System.currentTimeMillis()
+                if (currentStatus.value == ChatStatus.Loading) currentStatus.value = ChatStatus.Idle
+            }
         }
     }
 
@@ -495,10 +584,15 @@ public class LiveChat(
 
     private companion object {
         const val STOP_MILLIS = 3000L
+        /** A minute: well inside the shortest time a model is kept, so a second load is never needed sooner. */
+        const val PREPARE_AGAIN_MILLIS = 60_000L
         const val TITLE_LENGTH = 60
     }
 }
 
-/** The model [this] conversation uses: the one its agent reported, or else the one chosen when it began. */
+/**
+ * The model [this] conversation uses: the one its agent reported, or else the one chosen when it began. A copy
+ * Loquilis made with a longer context reads as the model it copies ([Ollama.chosenModel]), as the person chose it.
+ */
 public val Conversation.modelInUse: String?
-    get() = listOfNotNull(agent?.reported_model, agent?.model).firstOrNull(String::isNotEmpty)
+    get() = listOfNotNull(agent?.reported_model, agent?.model).firstOrNull(String::isNotEmpty)?.let(Ollama::chosenModel)

@@ -26,7 +26,10 @@ public sealed interface RunnerState {
 
     public data object NoModels : RunnerState
 
-    /** Ready, with the models that run here. Cloud models are left out, since they would send data away. */
+    /**
+     * Ready, with the models that run here. Cloud models are left out, since they would send data away, and so are the
+     * copies Loquilis makes with a longer context ([Ollama.makeContextCopy]), which stand for the model they copy.
+     */
     public data class Ready(val models: List<String>) : RunnerState
 }
 
@@ -65,7 +68,8 @@ public class OllamaSetup(
             return if (installedAt.any(File::exists)) RunnerState.NotRunning else RunnerState.NotInstalled
         }
         val listed = (Json.parseToJsonElement(answer.body()) as? JsonObject)?.get("models") as? JsonArray
-        val models = listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }.filterNot(Ollama::isCloudModel)
+        val models = listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("name") }
+            .filterNot { Ollama.isCloudModel(it) || Ollama.isContextCopy(it) }
         return if (models.isEmpty()) RunnerState.NoModels else RunnerState.Ready(models)
     }
 

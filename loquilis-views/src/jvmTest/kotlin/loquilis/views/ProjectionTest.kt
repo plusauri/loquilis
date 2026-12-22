@@ -98,6 +98,7 @@ class ProjectionTest {
         assertEquals("Working… 3 s · 1 message waiting", line(3, 1))
         assertEquals("Working… 3 s · 2 messages waiting", line(3, 2))
         assertEquals("Working… 0 s", statusLine(ChatStatus.Working(0, since), since.minusSeconds(1)))
+        assertEquals("Loading the model…", statusLine(ChatStatus.Loading, since))
     }
 
     @Test

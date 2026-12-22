@@ -201,7 +201,7 @@ public class HttpChatSession(
         }
         val listed = (Json.parseToJsonElement(answer.body()) as? JsonObject)?.get("data") as? JsonArray
         // A cloud model would send the conversation away, so one is used only when asked for by name.
-        return listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("id") }.firstOrNull { !Ollama.isCloudModel(it) }
+        return listed.orEmpty().mapNotNull { (it as? JsonObject)?.str("id") }.firstOrNull { !Ollama.isCloudModel(it) && !Ollama.isContextCopy(it) }
             ?: throw IOException("The model runner at $baseUrl has no models on this computer yet. Download one first.")
     }
 
@@ -248,8 +248,90 @@ public object Ollama {
     }
 
     /**
+     * The context Loquilis asks for. Ollama loads a model with 4096 tokens on a GPU under 24 GB, and OpenCode's first
+     * prompt alone is longer, so every question failed with "the prompt is longer than the context length".
+     */
+    public const val CONTEXT_LENGTH: Int = 32768
+
+    /** What ends the tag of a model's [contextCopyName], by which it is told from the models a person chose. */
+    public const val CONTEXT_COPY_SUFFIX: String = "-loquilis-32k"
+
+    /**
+     * The name of [model]'s copy with [CONTEXT_LENGTH] built in: `gemma4:e2b` → `gemma4:e2b-loquilis-32k`, and a name
+     * with no tag takes Ollama's own, `latest`. A tag, not a new name, so the copy still reads as its model.
+     */
+    public fun contextCopyName(model: String): String = when {
+        isContextCopy(model) -> model
+        ':' in model.substringAfterLast('/') -> model + CONTEXT_COPY_SUFFIX
+        else -> "$model:latest$CONTEXT_COPY_SUFFIX"
+    }
+
+    /** Whether [model] is a copy Loquilis made, which no list offers: the person chose its model, not it. */
+    public fun isContextCopy(model: String): Boolean = model.substringAfterLast('/').substringAfter(':', "").endsWith(CONTEXT_COPY_SUFFIX)
+
+    /** The model a person chose, from it or from its copy, with any provider before it kept: `ollama/gemma4:e2b`. */
+    public fun chosenModel(model: String): String = if (isContextCopy(model)) model.removeSuffix(CONTEXT_COPY_SUFFIX) else model
+
+    /**
+     * Makes [model]'s copy with [CONTEXT_LENGTH] built in, and returns its name. OpenCode reaches Ollama through its
+     * OpenAI-style address, which ignores a context asked for per request, so the context has to be the model's own.
+     * The copy shares its model's files, so it downloads and stores nothing, and making it again changes nothing
+     * (0.3 s on Ollama 0.40). A cloud model is returned as it is: it runs elsewhere, with its own context. Throws with
+     * Ollama's words when it refuses.
+     */
+    public fun makeContextCopy(baseUrl: String, model: String, client: HttpClient = shortClient()): String {
+        if (isContextCopy(model) || isCloudModel(model)) return model
+        val copy = contextCopyName(model)
+        val body = buildJsonObject {
+            put("model", copy)
+            put("from", model)
+            putJsonObject("parameters") { put("num_ctx", CONTEXT_LENGTH) }
+            put("stream", false)
+        }.toString()
+        val call = HttpRequest.newBuilder(URI.create("$baseUrl/api/create"))
+            .timeout(java.time.Duration.ofSeconds(COPY_SECONDS))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        val answer = client.send(call, HttpResponse.BodyHandlers.ofString())
+        if (answer.statusCode() != 200) {
+            val said = runCatching { (Json.parseToJsonElement(answer.body()) as? JsonObject)?.str("error") }.getOrNull()
+            throw IOException(said ?: "Ollama could not make $copy (status ${answer.statusCode()}).")
+        }
+        return copy
+    }
+
+    /**
+     * Asks the runner at [baseUrl] to load [model] now and keep it [keepAlive] (`"5m"`), the way Ollama documents: a
+     * request with no prompt. Returns once it is loaded, which on a cold start can take a minute or more, so call it
+     * off the UI thread. A later request through the OpenAI-style address leaves that time as it is.
+     */
+    public fun load(baseUrl: String, model: String, keepAlive: String, client: HttpClient = shortClient()) {
+        val body = buildJsonObject {
+            put("model", model)
+            put("keep_alive", keepAlive)
+        }.toString()
+        val call = HttpRequest.newBuilder(URI.create("$baseUrl/api/generate"))
+            .timeout(java.time.Duration.ofSeconds(LOAD_SECONDS))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        val answer = client.send(call, HttpResponse.BodyHandlers.ofString())
+        if (answer.statusCode() != 200) {
+            val said = runCatching { (Json.parseToJsonElement(answer.body()) as? JsonObject)?.str("error") }.getOrNull()
+            throw IOException(said ?: "Ollama could not load $model (status ${answer.statusCode()}).")
+        }
+    }
+
+    private fun shortClient(): HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(2)).build()
+
+    private const val COPY_SECONDS = 20L
+    private const val LOAD_SECONDS = 300L
+
+    /**
      * Asks the runner at [baseUrl] to let go of [model] now, freeing its memory, the way Ollama documents: an empty
-     * request with `keep_alive` 0. Best effort: a runner that is gone has nothing to free.
+     * request with `keep_alive` 0. Best effort: a runner that is gone has nothing to free. A copy is let go of before
+     * it is ever deleted: deleted while loaded, Ollama keeps it in memory with no name left to free it by.
      */
     public fun unload(baseUrl: String, model: String, client: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(1)).build()) {
         val body = buildJsonObject {

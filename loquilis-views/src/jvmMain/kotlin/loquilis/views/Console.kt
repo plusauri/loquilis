@@ -65,7 +65,7 @@ public fun standardAgents(store: Store, keepAlive: () -> String = { "${ConsoleSe
         "claude" to ClaudeAgent(),
         "grok" to GrokAgent(),
         "local" to LocalChatAgent(store, keepAlive = keepAlive),
-        "opencode" to OpenCodeAgent(),
+        "opencode" to OpenCodeAgent(keepAlive = keepAlive),
     )
 
 /** What the local-model agents need set up first: a runner and a model. */
