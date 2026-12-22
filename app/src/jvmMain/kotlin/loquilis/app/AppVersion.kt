@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 41
-    const val LAST_CHANGE = "OpenCode 1 reads as needing replacing, with the line that does it; Windows says PowerShell and gets the npm line"
+    private const val PATCH = 42
+    const val LAST_CHANGE = "Local chat holds a question about your files and offers OpenCode"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

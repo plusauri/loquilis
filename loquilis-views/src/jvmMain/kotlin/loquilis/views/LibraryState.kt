@@ -126,6 +126,7 @@ public class LibraryState(
     /** Leaves the New conversation page for the conversation showing before it. */
     public fun cancelChoosing() {
         composing = false
+        carried = null
     }
 
     /** Back to the New conversation page, with the name typed before, from a setup or an agent found not ready. */
@@ -359,6 +360,11 @@ public class LibraryState(
     public fun newConversation(workspace: Path, agent: String = agentNames.first(), model: String = "") {
         val title = namedAtCreate.also { namedAtCreate = "" }
         val conversation = store.newConversation(workspace, now(), cli = agent, model = model, title = title)
+        carried?.let { (text, from) ->
+            drafts[conversation.id] = text
+            if (from != null && drafts[from] == text) drafts.remove(from)
+        }
+        carried = null
         refreshList()
         select(conversation.id)
     }
@@ -411,6 +417,39 @@ public class LibraryState(
             store.deleteConversation(id)
         }
         refreshList()
+    }
+
+    /** Conversations where the person chose to send a question about their files anyway, so they are not asked again. */
+    private val sendingAnyway = HashSet<String>()
+
+    /**
+     * Whether [text] waits before it goes in [conversationId], for the person to choose where to ask it: its agent
+     * cannot open files ([Agent.readsFiles]), it seems to ask about some ([asksAboutFiles]), and the person has not
+     * already chosen to send such questions here anyway.
+     */
+    public fun holdsForFiles(conversationId: String, text: String): Boolean =
+        conversationId !in sendingAnyway && missingAgent(conversationId) == null &&
+            !agentOf(conversationId).readsFiles && asksAboutFiles(text)
+
+    /** Sends [text] in the conversation showing although it was held for files, and holds nothing more there. */
+    public fun sendAnyway(text: String): String? {
+        currentId?.let(sendingAnyway::add)
+        return send(text)
+    }
+
+    /**
+     * The agent offered for a question held for files: one that can open them and runs on a model on this computer,
+     * so the question goes no further than where it was asked. Null when this console has none.
+     */
+    public val filesAgent: String?
+        get() = (agentNames + allAgentNames).firstOrNull { agents[it]?.readsFiles == true && checks.runsHere(it) }
+
+    /** A message to be the draft of the next conversation started, and the conversation it leaves once that starts. */
+    private var carried: Pair<String, String?>? = null
+
+    /** Makes [text] the draft of the next conversation started, as a question taken to [filesAgent] is. */
+    public fun carryToNewConversation(text: String) {
+        carried = text to currentId
     }
 
     /** Sends [text] in the conversation showing, or says why it cannot go. */

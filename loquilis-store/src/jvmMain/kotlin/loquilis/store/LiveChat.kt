@@ -64,6 +64,12 @@ public interface Agent {
     public val needsFolder: Boolean get() = true
 
     /**
+     * Whether it can open the files in its conversation's folder. The window holds a question about them for one
+     * that cannot, and offers one that can, rather than trust a small model to say it cannot and stop there.
+     */
+    public val readsFiles: Boolean get() = true
+
+    /**
      * What this agent is, in a sentence or two a newcomer can choose by, shown where a conversation is started.
      * Each agent says it of itself, so a new one needs no change to the views.
      */
@@ -368,6 +374,8 @@ public class LocalChatAgent(
             "It cannot open files or run commands, so it cannot read what is in your work folder: for that, use OpenCode with a model that can use tools."
 
     override val needsFolder: Boolean = false
+
+    override val readsFiles: Boolean = false
 
     /** The models this agent has run on, which it lets go of when the console closes. */
     private val copies = ContextCopies(baseUrl, makeCopy, load)

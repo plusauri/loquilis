@@ -286,7 +286,7 @@ private fun Library(state: LibraryState, brand: Brand?, onStart: (agent: String)
                             density = ActionPillDensity.Thin,
                         )
                     },
-                ) { key(id) { Composer(state, id) } }
+                ) { key(id) { Composer(state, id, onStart) } }
             }
         }
     }
@@ -546,6 +546,40 @@ private fun AskCard(ask: PermissionAsk, more: Int, onAnswer: (Decision) -> Unit)
     }
 }
 
+/**
+ * Holds a question about the person's files in a chat that cannot open them, which a small model may answer anyway
+ * by making something up. It offers [agent], which can open them, when the console has one, and sending it here.
+ */
+@Composable
+private fun FilesCard(agent: String?, onAsk: () -> Unit, onSendAnyway: () -> Unit) {
+    val palette = LocalPalette.current
+    Column(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, palette.accent, RoundedCornerShape(10.dp))
+            .background(palette.page)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(filesCardTitle, color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold)
+        Text(filesCardWords(agent?.let(::agentLabel)), color = palette.muted, style = type.detail)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (agent != null) DialogConfirmButton("Ask ${agentLabel(agent)}", onClick = onAsk)
+            DialogDismissButton("Send here anyway", onClick = onSendAnyway)
+        }
+    }
+}
+
+internal const val filesCardTitle = "This chat cannot open your files"
+
+/** What the files card says, offering [agent] by name when there is one to offer. */
+internal fun filesCardWords(agent: String?): String {
+    val why = "This looks like a question about files in your work folder. This chat can only read what is written " +
+        "in it, so it could only guess at what they say."
+    return if (agent != null) "$why $agent can open them, with a model on this computer, in a new conversation that starts with this question."
+    else "$why Paste the part you mean into your message, or send it as it is."
+}
+
 /** Send and Stop: the chat's own buttons, bigger than the kit's pills because writing is what the window is for. */
 @Composable
 private fun ComposerButton(
@@ -576,9 +610,12 @@ private fun StopSquare(ink: Color) {
     Box(Modifier.size(9.dp).clip(RoundedCornerShape(1.5.dp)).background(ink))
 }
 
-/** Return sends and Shift-Return starts a new line. What the agent never got comes back here. */
+/**
+ * Return sends and Shift-Return starts a new line. What the agent never got comes back here. A question about the
+ * person's files waits, when this conversation's agent cannot open them, with [onStart] offering one that can.
+ */
 @Composable
-private fun Composer(state: LibraryState, id: String) {
+private fun Composer(state: LibraryState, id: String, onStart: (agent: String) -> Unit) {
     val palette = LocalPalette.current
     val chat = state.chat(id)
     val status by chat.status.collectAsState()
@@ -587,8 +624,14 @@ private fun Composer(state: LibraryState, id: String) {
     val canSend = text.isNotBlank()
     // Why the last message could not go. It stays typed, for once it can.
     var refused by remember { mutableStateOf<String?>(null) }
+    // A question about the person's files, held for them to choose where to ask it. Editing it lets it go.
+    var held by remember { mutableStateOf<String?>(null) }
     fun send() {
         if (!canSend) return
+        if (state.holdsForFiles(id, text)) {
+            held = text
+            return
+        }
         refused = state.send(text)
         if (refused == null) state.drafts.remove(id)
     }
@@ -606,6 +649,22 @@ private fun Composer(state: LibraryState, id: String) {
     Column(Modifier.fillMaxWidth().background(palette.panel)) {
         Box(Modifier.fillMaxWidth().background(palette.line).padding(top = 1.dp))
         asks.firstOrNull()?.let { ask -> AskCard(ask, asks.size - 1) { chat.answer(ask, it) } }
+        if (held != null && held == text) {
+            val other = state.filesAgent
+            FilesCard(
+                other,
+                onAsk = {
+                    state.carryToNewConversation(text)
+                    held = null
+                    other?.let(onStart)
+                },
+                onSendAnyway = {
+                    held = null
+                    refused = state.sendAnyway(text)
+                    if (refused == null) state.drafts.remove(id)
+                },
+            )
+        }
         val now by produceState(Instant.now(), status) {
             while (status is ChatStatus.Working) {
                 value = Instant.now()
