@@ -484,19 +484,32 @@ public class LiveChat(
         }
     }
 
-    /** Stops the running turn. The agent stays up, and messages waiting go next. */
+    /**
+     * Stops the running turn. The agent stays up, and messages waiting go next. Stop always stops: an agent that has
+     * not ended the turn [INTERRUPT_MILLIS] after being asked, as OpenCode 1 never did, is ended ([stop]), and the
+     * next message starts it again, carrying on the conversation.
+     */
     public fun interrupt() {
-        synchronized(lock) { session?.interrupt() }
+        val running = synchronized(lock) { session?.also { it.interrupt() } } ?: return
+        thread(isDaemon = true, name = "interrupt-$conversationId") {
+            Thread.sleep(INTERRUPT_MILLIS)
+            val stuck = synchronized(lock) { session === running && currentStatus.value is ChatStatus.Working }
+            if (stuck) stop()
+        }
     }
 
-    /** Ends the agent now, and returns once what it produced is on disk. */
+    /**
+     * Ends the agent now, and returns once what it produced is on disk. An agent that has still not gone after
+     * [STOP_MILLIS] is left behind: the chat is idle again either way, and a message starts a new one.
+     */
     public fun stop() {
-        val finishing = synchronized(lock) {
+        val (running, finishing) = synchronized(lock) {
             stopping = true
             session?.stop()
-            reader
+            session to reader
         }
         finishing?.join(STOP_MILLIS)
+        if (running != null) synchronized(lock) { if (session === running) letGo() }
     }
 
     private fun start(): AgentSession {
@@ -543,13 +556,13 @@ public class LiveChat(
                                 else -> if (endsATurn(event)) turnEnded()
                             }
                         }
-                        is SessionEvent.Ended -> ended(event)
+                        is SessionEvent.Ended -> ended(running, event)
                     }
                     writes.value++
                 }
             }
         } catch (failure: Exception) {
-            ended(SessionEvent.Ended(-1, failure.message.orEmpty()))
+            ended(running, SessionEvent.Ended(-1, failure.message.orEmpty()))
         }
     }
 
@@ -562,17 +575,22 @@ public class LiveChat(
         currentStatus.value = if (turnsToGo > 0) ChatStatus.Working(turnsToGo - 1, now()) else ChatStatus.Idle
     }
 
-    private fun ended(end: SessionEvent.Ended) {
+    /** Forgets the session, for a new one to start with the next message. Called holding [lock]. */
+    private fun letGo() {
+        session = null
+        reader = null
+        turnsToGo = 0
+        waitingAsks.value = emptyList()
+        beingWritten.value = ""
+        currentStatus.value = ChatStatus.Idle
+    }
+
+    /** [running] ended. Once [stop] has let go of it, a new session may be running, which this leaves alone. */
+    private fun ended(running: AgentSession, end: SessionEvent.Ended) {
         synchronized(lock) {
-            session = null
-            reader = null
-            turnsToGo = 0
-            waitingAsks.value = emptyList()
-            beingWritten.value = ""
-            if (stopping || (end.exitCode == 0 && end.unsent.isEmpty())) {
-                currentStatus.value = ChatStatus.Idle
-                return
-            }
+            if (session !== running) return
+            letGo()
+            if (stopping || (end.exitCode == 0 && end.unsent.isEmpty())) return
             val reason = "The agent stopped with status ${end.exitCode}. ${end.errorTail}".trim()
             runCatching {
                 val conversation = checkNotNull(store.conversation(conversationId))
@@ -584,6 +602,8 @@ public class LiveChat(
 
     private companion object {
         const val STOP_MILLIS = 3000L
+        /** How long a turn may go on after Stop before the agent is ended: OpenCode and Claude stop within a second. */
+        const val INTERRUPT_MILLIS = 5000L
         /** A minute: well inside the shortest time a model is kept, so a second load is never needed sooner. */
         const val PREPARE_AGAIN_MILLIS = 60_000L
         const val TITLE_LENGTH = 60

@@ -222,6 +222,21 @@ class LiveChatTest {
         assertEquals("", store.conversation(conversation.id)?.workspace_path)
     }
 
+    /** OpenCode 1 went on "Working…" after Stop, for minutes. Stop always stops, ending an agent that goes on. */
+    @Test fun stopEndsAnAgentThatGoesOnAfterBeingAsked() {
+        val chat = chat(fake { eachLine { } })
+        chat.send("Go")
+        assertIs<ChatStatus.Working>(chat.status.value)
+        val asked = System.currentTimeMillis()
+        chat.interrupt()
+        runBlocking { withTimeout(15_000) { chat.status.first { it == ChatStatus.Idle } } }
+        assertTrue(System.currentTimeMillis() - asked >= 4_000, "asked first, and ended only when that did nothing")
+        chat.send("Again")
+        assertIs<ChatStatus.Working>(chat.status.value, "the next message starts it again")
+        chat.stop()
+        assertEquals(ChatStatus.Idle, chat.status.value)
+    }
+
     private fun LiveChat.awaitAsk() = runBlocking { withTimeout(10_000) { asks.first { it.isNotEmpty() } } }.single()
 
     @Test fun anAskWaitsForItsAnswerAndGoes() {

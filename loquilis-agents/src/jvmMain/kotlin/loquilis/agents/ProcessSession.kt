@@ -141,7 +141,7 @@ public class ProcessSession(
             heard.reply?.let(::write)
             if (heard.refused != null) {
                 keepError(heard.refused)
-                process.destroy()
+                endTree(process)
             }
             if (heard.opened) open = true
             if (heard.opened || outputs.any(::endsATurn)) nextTurn()
@@ -198,7 +198,7 @@ public class ProcessSession(
     }
 
     override fun stop() {
-        process.destroy()
+        endTree(process)
     }
 
     private fun deliver(text: String) {
@@ -229,7 +229,24 @@ public class ProcessSession(
         runCatching { stdin.close() }
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * Ends [process] and every process it started. An agent is often a launcher: npm's `opencode.cmd` on Windows
+         * runs the real program as its child, and ending only the launcher left the child alive, holding the output
+         * open, so the session never ended and Stop did nothing. What has not gone after [FORCE_MILLIS] is ended
+         * without asking.
+         */
+        fun endTree(process: Process) {
+            val started = runCatching { process.descendants().toList() }.getOrDefault(emptyList())
+            process.destroy()
+            started.forEach { it.destroy() }
+            thread(isDaemon = true, name = "agent-end") {
+                if (!process.waitFor(FORCE_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                started.filter { it.isAlive }.forEach { it.destroyForcibly() }
+            }
+        }
+
+        const val FORCE_MILLIS = 2000L
         const val STDERR_TAIL_LINES = 20
         const val STDERR_DRAIN_MILLIS = 1000L
 

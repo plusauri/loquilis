@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 39
-    const val LAST_CHANGE = "Local models run on a 32k copy and load when a conversation opens: Loading the model…"
+    private const val PATCH = 40
+    const val LAST_CHANGE = "Stop always stops: an agent that goes on after Stop is ended, with everything it started"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

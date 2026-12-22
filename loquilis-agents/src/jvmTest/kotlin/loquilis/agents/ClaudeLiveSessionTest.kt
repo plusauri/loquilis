@@ -6,6 +6,7 @@ import loquilis.testing.fakeAgent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -39,6 +40,25 @@ class ClaudeLiveSessionTest {
     }
 
     private fun collect(s: ClaudeLiveSession): List<SessionEvent> = runBlocking { withTimeout(10_000) { s.events.toList() } }
+
+    /**
+     * A launcher whose child does the work, as npm's `opencode.cmd` runs the real program on Windows. Ending only the
+     * launcher left the child running and, on Windows, holding the output open, so the session never ended and Stop
+     * did nothing. Here the child must be gone too. `sh` stands in, so not on Windows.
+     */
+    @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    fun stoppingEndsWhatTheAgentStartedToo() {
+        val marker = "sleep ${600 + (System.nanoTime() % 300)}"
+        fun child() = ProcessHandle.allProcesses().filter { it.info().commandLine().orElse("").endsWith(marker) && it.isAlive }.findFirst().orElse(null)
+        val s = session(listOf("sh", "-c", "$marker; echo never"))
+        val started = System.currentTimeMillis()
+        while (child() == null && System.currentTimeMillis() - started < 5_000) Thread.sleep(50)
+        val running = assertNotNull(child(), "the launcher started its child")
+        s.stop()
+        assertIs<SessionEvent.Ended>(collect(s).last())
+        assertTrue(running.onExit().completeOnTimeout(null, 5, java.util.concurrent.TimeUnit.SECONDS).get() != null || !running.isAlive, "the child is ended too")
+    }
 
     @Test fun aConversationRunsAndEndsCleanly() {
         val s = session(answers)
