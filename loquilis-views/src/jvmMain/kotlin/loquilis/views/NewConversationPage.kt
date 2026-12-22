@@ -47,6 +47,7 @@ import java.nio.file.Path
 import kotlinx.coroutines.delay
 import loquilis.agents.RunnerState
 import loquilis.store.AgentReadiness
+import loquilis.store.terminalName
 import loquilis.store.DataGoes
 import plusauri.ui.ActionKind
 import plusauri.ui.ActionPill
@@ -253,11 +254,7 @@ private fun KindTag(open: Boolean) {
 
 @Composable
 private fun NotInstalledStep(missing: AgentReadiness.NotInstalled) {
-    Note(
-        "${missing.tool} is not on this computer yet. Install it from its maker's page" +
-            (if (missing.installLine != null) ", or paste this line into Terminal" else "") +
-            ". This card notices when it is there.",
-    )
+    Note(notInstalledWords(missing))
     missing.installLine?.let { CommandLine(it) }
     Buttons { ActionPill("Open install page", ActionKind.Go, onClick = { openInBrowser(missing.page) }, selected = true) }
 }
@@ -335,10 +332,20 @@ private fun Buttons(content: @Composable RowScope.() -> Unit) {
 /** An agent's name on its card, where `local` reads as what it is. */
 internal fun agentName(agent: String): String = if (agent == "local") "Local chat" else agentLabel(agent)
 
+/** What a card says when its tool is missing, or [AgentReadiness.NotInstalled.installed] but too old. */
+internal fun notInstalledWords(missing: AgentReadiness.NotInstalled, os: String = System.getProperty("os.name")): String {
+    val paste = if (missing.installLine != null) ", or paste this line into ${terminalName(os)}" else ""
+    return if (missing.installed != null) {
+        "This computer has version ${missing.installed}, and Loquilis needs ${missing.tool}. Replace it from its maker's page$paste. This card notices when it is there."
+    } else {
+        "${missing.tool} is not on this computer yet. Install it from its maker's page$paste. This card notices when it is there."
+    }
+}
+
 internal fun statusWord(readiness: AgentReadiness?): String = when (readiness) {
     null -> "Checking"
     is AgentReadiness.Ready -> "Ready"
-    is AgentReadiness.NotInstalled -> "Not installed"
+    is AgentReadiness.NotInstalled -> if (readiness.installed != null) "Needs updating" else "Not installed"
     is AgentReadiness.SignedOut -> "Not signed in"
 }
 

@@ -16,13 +16,17 @@ public sealed interface AgentReadiness {
 
     /**
      * Its command-line tool, [tool], is not on this computer. [page] is the maker's own install page, and
-     * [installLine] the one line their instructions give for this system's terminal, when they give one.
+     * [installLine] the one line their instructions give for this system's terminal, when they give one. With
+     * [installed], a version is here but too old for Loquilis, and [installLine] replaces it.
      */
-    public data class NotInstalled(val tool: String, val page: String, val installLine: String? = null) : AgentReadiness
+    public data class NotInstalled(val tool: String, val page: String, val installLine: String? = null, val installed: String? = null) : AgentReadiness
 
     /** Installed but not signed in. [signIn] is the tool's own sign-in command, which opens the browser. */
     public data class SignedOut(val signIn: List<String>, val detail: String = "") : AgentReadiness
 }
+
+/** Where [installLine] is pasted on [os]: PowerShell on Windows, Terminal elsewhere. */
+public fun terminalName(os: String = System.getProperty("os.name")): String = if (os.startsWith("Windows")) "PowerShell" else "Terminal"
 
 /** The one-line install for this system's terminal: [unix] on macOS and Linux, [windows] in PowerShell. */
 internal fun installLine(unix: String?, windows: String?, os: String = System.getProperty("os.name")): String? =

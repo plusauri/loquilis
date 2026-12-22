@@ -243,10 +243,26 @@ public class OpenCodeAgent(
 
     override val modelNeedsTools: Boolean = true
 
-    /** Installed is enough here: its model is the Ollama setup's, and it needs no account to use one. */
-    override fun readiness(): AgentReadiness =
-        if (CommandPath.find(command.first()) != null) AgentReadiness.Ready("Installed")
-        else AgentReadiness.NotInstalled("OpenCode", "https://opencode.ai/docs", installLine("curl -fsSL https://opencode.ai/v2/install | bash", null))
+    /**
+     * Installed, as OpenCode 2, is enough here: its model is the Ollama setup's, and it needs no account to use one.
+     * OpenCode 1 (npm's `opencode-ai`) starts but cannot use the model: it said "model not found" and offered its own
+     * cloud model, so it reads as not installed, with the line that replaces it.
+     */
+    override fun readiness(): AgentReadiness {
+        val found = CommandPath.find(command.first()) ?: return AgentReadiness.NotInstalled("OpenCode", PAGE, installLine(UNIX_INSTALL, WINDOWS_INSTALL))
+        val version = versionOf(found)
+        return if (version != null && !isOpenCode2(version)) AgentReadiness.NotInstalled("OpenCode 2", PAGE, installLine(UNIX_INSTALL, WINDOWS_REPLACE), installed = version)
+        else AgentReadiness.Ready(version?.let { "OpenCode $it" } ?: "Installed")
+    }
+
+    private val versions = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** What `opencode --version` says, once a file's version (by its path and time), or null when it says nothing readable. */
+    private fun versionOf(found: File): String? {
+        val key = "${found.path}@${found.lastModified()}"
+        versions[key]?.let { return it }
+        return CommandPath.output(listOf(found.path) + command.drop(1) + "--version", seconds = 10)?.let(::readVersion)?.also { versions[key] = it }
+    }
 
     private val copies = ContextCopies(ollamaUrl, makeCopy, load)
 
@@ -265,6 +281,13 @@ public class OpenCodeAgent(
      * request, and on a GPU under 24 GB Ollama's own 4096 is shorter than OpenCode's first prompt.
      */
     override fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession {
+        // Checked again here, for a conversation carried on after OpenCode changed: version 1 would sit at "Working…".
+        CommandPath.find(command.first())?.let(::versionOf)?.takeIf { !isOpenCode2(it) }?.let { version ->
+            throw java.io.IOException(
+                "This computer has OpenCode $version, and Loquilis needs OpenCode 2. To replace it, paste this line into ${terminalName()}: " +
+                    installLine(UNIX_INSTALL, WINDOWS_REPLACE),
+            )
+        }
         val chosen = conversation.modelInUse?.let { if ('/' in it) it else "ollama/$it" }
         val local = chosen?.let(::ollamaModel)?.let(copies::runOn)
         return OpenCodeLiveSession(
@@ -292,6 +315,30 @@ public class OpenCodeAgent(
         model.startsWith("ollama/") -> model.removePrefix("ollama/")
         '/' in model -> null
         else -> model
+    }
+
+    public companion object {
+        public const val PAGE: String = "https://opencode.ai/docs"
+
+        /** OpenCode's own install script, which also replaces an OpenCode 1 it finds. */
+        public const val UNIX_INSTALL: String = "curl -fsSL https://opencode.ai/v2/install | bash"
+
+        /**
+         * OpenCode 2 from npm, as its docs give it for Windows (which has no install script), with its install step
+         * allowed: that step fetches `opencode.exe`. Needs Node.js. Checked on Windows 11 with 2.6.6.
+         */
+        public const val WINDOWS_INSTALL: String = "npm install -g @opencode/cli --allow-scripts=@opencode/cli"
+
+        /** [WINDOWS_INSTALL] after removing npm's OpenCode 1, `opencode-ai`, which has the same command name. */
+        public const val WINDOWS_REPLACE: String = "npm uninstall -g opencode-ai; $WINDOWS_INSTALL"
+
+        /** The version in what `opencode --version` prints: its last word, without a `v` (`opencode v2.3.2`, `1.19.6`). */
+        public fun readVersion(said: String): String? =
+            said.trim().lines().lastOrNull { it.isNotBlank() }?.trim()?.substringAfterLast(' ')?.removePrefix("v")
+                ?.takeIf { it.firstOrNull()?.isDigit() == true }
+
+        /** Whether [version] is OpenCode 2 or later, which Loquilis needs. Unreadable counts as yes. */
+        public fun isOpenCode2(version: String): Boolean = (version.substringBefore('.').toIntOrNull() ?: 2) >= 2
     }
 }
 
