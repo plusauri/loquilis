@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 44
-    const val LAST_CHANGE = "A conversation waits while the host sets up its folder, then starts"
+    private const val PATCH = 45
+    const val LAST_CHANGE = "The files card names the chat and says what it cannot open; a host may name what its folder holds"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

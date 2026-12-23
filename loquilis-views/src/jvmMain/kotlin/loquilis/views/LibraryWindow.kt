@@ -403,6 +403,12 @@ private fun AboutRow(label: String, value: String) {
     }
 }
 
+/** [path] with the home folder written as `~`, as the console shows a folder. */
+internal fun homeShort(path: String): String {
+    val home = System.getProperty("user.home")
+    return if (home != null && path.startsWith(home)) "~" + path.removePrefix(home) else path
+}
+
 /** What the hover card says of this computer: each shown agent's state, then where agents work. */
 internal fun computerRows(state: LibraryState): List<Pair<String, String>> {
     val agents = state.agentNames.map { agent ->
@@ -414,8 +420,7 @@ internal fun computerRows(state: LibraryState): List<Pair<String, String>> {
         }
         agentName(agent) to words
     }
-    val home = System.getProperty("user.home")
-    val folder = state.workFolder?.toString()?.let { if (home != null && it.startsWith(home)) "~" + it.removePrefix(home) else it }
+    val folder = state.workFolder?.toString()?.let(::homeShort)
     return agents + ("Work folder" to (folder ?: "asked for as an agent starts"))
 }
 
@@ -548,10 +553,11 @@ private fun AskCard(ask: PermissionAsk, more: Int, onAnswer: (Decision) -> Unit)
 
 /**
  * Holds a question about the person's files in a chat that cannot open them, which a small model may answer anyway
- * by making something up. It offers [agent], which can open them, when the console has one, and sending it here.
+ * by making something up. It names [chat], says what it cannot open in the host's [words] (or as the files in
+ * [folder]), and offers [offer], which can open them, when the console has one, and sending it here.
  */
 @Composable
-private fun FilesCard(agent: String?, onAsk: () -> Unit, onSendAnyway: () -> Unit) {
+private fun FilesCard(chat: String, offer: String?, folder: String?, words: FolderWords, onAsk: () -> Unit, onSendAnyway: () -> Unit) {
     val palette = LocalPalette.current
     Column(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)
@@ -561,22 +567,27 @@ private fun FilesCard(agent: String?, onAsk: () -> Unit, onSendAnyway: () -> Uni
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(filesCardTitle, color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold)
-        Text(filesCardWords(agent?.let(::agentLabel)), color = palette.muted, style = type.detail)
+        Text(filesCardTitle(chat, words), color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold)
+        Text(filesCardWords(chat, offer?.let(::agentLabel), folder, words), color = palette.muted, style = type.detail)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (agent != null) DialogConfirmButton("Ask ${agentLabel(agent)}", onClick = onAsk)
+            if (offer != null) DialogConfirmButton("Ask ${agentLabel(offer)}", onClick = onAsk)
             DialogDismissButton("Send here anyway", onClick = onSendAnyway)
         }
     }
 }
 
-internal const val filesCardTitle = "This chat cannot open your files"
+/** The files card's title: what [chat] cannot open, in the host's [words]. */
+internal fun filesCardTitle(chat: String, words: FolderWords = FolderWords()): String = "$chat cannot open ${words.short}"
 
-/** What the files card says, offering [agent] by name when there is one to offer. */
-internal fun filesCardWords(agent: String?): String {
-    val why = "This looks like a question about files in your work folder. This chat can only read what is written " +
-        "in it, so it could only guess at what they say."
-    return if (agent != null) "$why $agent can open them, with a model on this computer, in a new conversation that starts with this question."
+/**
+ * What the files card says: what [chat] cannot open and so cannot answer, what it answers from instead, and [offer] by
+ * name when there is an agent to offer. [folder] is shown when the host has not named what the folder holds.
+ */
+internal fun filesCardWords(chat: String, offer: String?, folder: String?, words: FolderWords = FolderWords()): String {
+    val holds = words.holds ?: ("the files in your work folder" + folder?.let { " ($it)" }.orEmpty())
+    val why = "$chat cannot open $holds, so it cannot answer ${words.cannotAnswer}. It answers only from what is typed " +
+        "in this conversation and what the model already knows."
+    return if (offer != null) "$why $offer can read them, with a model on this computer: Ask $offer starts a new conversation there with your question."
     else "$why Paste the part you mean into your message, or send it as it is."
 }
 
@@ -651,8 +662,12 @@ private fun Composer(state: LibraryState, id: String, onStart: (agent: String) -
         asks.firstOrNull()?.let { ask -> AskCard(ask, asks.size - 1) { chat.answer(ask, it) } }
         if (held != null && held == text) {
             val other = state.filesAgent
+            val conversation = state.store.conversation(id)
             FilesCard(
-                other,
+                chat = agentName(conversation?.agent?.cli ?: "local"),
+                offer = other,
+                folder = conversation?.workspace_path?.takeIf(String::isNotEmpty)?.let(::homeShort),
+                words = state.folderWords,
                 onAsk = {
                     state.carryToNewConversation(text)
                     held = null

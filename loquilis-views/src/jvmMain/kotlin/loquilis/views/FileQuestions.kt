@@ -31,3 +31,17 @@ private val FILE_NAME = Regex(
 
 /** A folder path, Unix (`~/Documents/`, `./plans/`) or Windows (`C:\`). */
 private val PATH = Regex("""(^|\s)(~|\.{1,2})?/[\w.-]+/|\b[A-Za-z]:\\""")
+
+/**
+ * The host's words for what a conversation's folder holds, used where the console tells a chat that cannot read files
+ * what it is missing. Loquilis knows only that there is a folder; a host that knows what it keeps there names it, as
+ * Tutilis names the plans and the guides it gives its agents. Set on [LibraryState.folderWords].
+ */
+public data class FolderWords(
+    /** What the card's title says the chat cannot open: "Local chat cannot open your files". */
+    val short: String = "your files",
+    /** What the chat cannot open, in full. Null names the files in the conversation's own folder. */
+    val holds: String? = null,
+    /** What it therefore cannot answer: "so it cannot answer questions about what is in them". */
+    val cannotAnswer: String = "questions about what is in them",
+)

@@ -84,8 +84,8 @@ class FilesOfferTest {
         // Claude can open files too, but it would take the question off this computer.
         assertEquals("opencode", state.filesAgent)
         assertNull(state(withOpenCode = false).filesAgent)
-        assertTrue(filesCardWords("OpenCode").contains("OpenCode can open them"))
-        assertTrue(filesCardWords(null).contains("Paste the part you mean"))
+        assertTrue(filesCardWords("Local chat", "OpenCode", "~/Cogilis").contains("OpenCode can read them"))
+        assertTrue(filesCardWords("Local chat", null, null).contains("Paste the part you mean"))
     }
 
     /** The question becomes the first draft of the conversation started for it, and leaves the one it was asked in. */
@@ -139,7 +139,7 @@ class FilesOfferTest {
         onNode(hasSetTextAction()).performTextInput("What age does my plan retire at?")
         onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
-        onNodeWithText(filesCardTitle).assertExists()
+        onNodeWithText(filesCardTitle("Local chat")).assertExists()
         onNodeWithText("Send here anyway").assertExists()
         ImageIO.write(windowShot(), "png", File("build/review-shots").apply { mkdirs() }.resolve("files-offer.png"))
         assertEquals("What age does my plan retire at?", state.drafts[local])
@@ -147,7 +147,22 @@ class FilesOfferTest {
         onNodeWithText("Ask OpenCode").performClick()
         waitForIdle()
         // Its card gone, and OpenCode's setup up to choose a model, after which the question is the new draft.
-        assertEquals(0, onAllNodesWithText(filesCardTitle).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodesWithText(filesCardTitle("Local chat")).fetchSemanticsNodes().size)
         assertEquals("opencode", state.setup?.agent)
+    }
+
+    /** Without the host's words the card names the conversation's folder; with them, it says what the host keeps there. */
+    @Test fun theHostCanSayWhatItsFolderHolds() {
+        assertEquals("Local chat cannot open your files", filesCardTitle("Local chat"))
+        assertTrue(
+            filesCardWords("Local chat", "OpenCode", "~/Cogilis").startsWith(
+                "Local chat cannot open the files in your work folder (~/Cogilis), so it cannot answer questions about what is in them.",
+            ),
+        )
+        val words = FolderWords(short = "your plans", holds = "your plans", cannotAnswer = "questions about your own situation")
+        assertEquals("Local chat cannot open your plans", filesCardTitle("Local chat", words))
+        val said = filesCardWords("Local chat", "OpenCode", "~/Cogilis", words)
+        assertTrue(said.startsWith("Local chat cannot open your plans, so it cannot answer questions about your own situation."))
+        assertFalse("~/Cogilis" in said, "the host's words stand in place of the folder")
     }
 }

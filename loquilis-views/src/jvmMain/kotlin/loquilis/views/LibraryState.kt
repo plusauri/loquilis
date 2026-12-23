@@ -462,6 +462,9 @@ public class LibraryState(
         return send(text)
     }
 
+    /** The host's words for what a conversation's folder holds, for the files card. */
+    public var folderWords: FolderWords by mutableStateOf(FolderWords())
+
     /**
      * The agent offered for a question held for files: one that can open them and runs on a model on this computer,
      * so the question goes no further than where it was asked. Null when this console has none.
