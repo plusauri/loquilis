@@ -7,7 +7,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import loquilis.core.EntryKind
+import loquilis.core.inlineContent
 import loquilis.core.kind
+import loquilis.model.ToolCall
 import loquilis.model.Visibility
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -48,6 +50,25 @@ class ConversationMarkdownTest {
             assertTrue(thinking != null, "the take holds thinking, so this test means something")
             assertTrue("_Thinking_" in all && thinking.lines().first().trim() in all)
         }
+    }
+
+    /** OpenCode gives a shell call no description, so the command is what says what it did. */
+    @Test
+    fun aToolCallShowsWhatItRan() {
+        fun call(input: String, mediaType: String = "", description: String = "", path: String = "", tool: String = "shell") =
+            callMarkdown(ToolCall(tool = tool, input = inlineContent(input, mediaType), description = description, target_path = path), input, 40)
+
+        assertEquals(listOf("**shell** · `ls -la plans`"), call("ls -la plans"))
+        assertEquals(listOf("**bash** · `List the plans`", "```\nls -la plans\n```"), call("ls -la plans", description = "List the plans", tool = "bash"))
+        val script = "cd plans\ngrep -n 'retire' *.json"
+        assertEquals(listOf("**shell**", "```\n$script\n```"), call(script))
+        assertEquals(listOf("**shell** · `echo 'hi'`"), call("echo `hi`"))
+        // Other tools: the file or the description when there is one, else their arguments, shortened.
+        assertEquals(listOf("**read** · `plans/a.json`"), call("""{"filePath":"plans/a.json"}""", "application/json", path = "plans/a.json", tool = "read"))
+        assertEquals(listOf("""**grep** · `{"pattern": "retire"}`"""), call("{\"pattern\":\n \"retire\"}", "application/json", tool = "grep"))
+        val long = call("""{"q":"${"x".repeat(200)}"}""", "application/json", tool = "search").single()
+        assertTrue(long.endsWith("…`") && long.length < 150, long)
+        assertEquals(listOf("**todo**"), call("{}", "application/json", tool = "todo"))
     }
 
     @Test

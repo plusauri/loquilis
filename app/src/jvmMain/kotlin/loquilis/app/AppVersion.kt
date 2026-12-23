@@ -9,8 +9,8 @@ import java.util.Properties
 object AppVersion {
     private const val MAJOR = 0
     private const val MINOR = 1
-    private const val PATCH = 42
-    const val LAST_CHANGE = "Local chat holds a question about your files and offers OpenCode"
+    private const val PATCH = 43
+    const val LAST_CHANGE = "Copy as Markdown and Export show the command each tool call ran"
 
     const val TEXT = "$MAJOR.$MINOR.$PATCH"
 

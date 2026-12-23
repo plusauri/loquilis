@@ -13,6 +13,7 @@ import loquilis.core.CommandKind
 import loquilis.core.EntryKind
 import loquilis.core.kind
 import loquilis.model.TextRole
+import loquilis.model.ToolCall
 import loquilis.model.Visibility
 
 /**
@@ -66,8 +67,7 @@ public fun conversationMarkdown(
             }
             is EntryKind.Call -> {
                 under(agent)
-                val what = listOf(kind.call.target_path, kind.call.description).firstOrNull { it.isNotBlank() }
-                paragraph("**${kind.call.tool.ifEmpty { "Tool" }}**" + (what?.let { " · `${it.replace("`", "'")}`" } ?: ""))
+                callMarkdown(kind.call, kind.call.input?.let(store::text).orEmpty(), resultLines).forEach(::paragraph)
             }
             is EntryKind.Result -> {
                 under(agent)
@@ -97,6 +97,31 @@ public fun conversationMarkdown(
     }
     return out.toString().trimEnd() + "\n"
 }
+
+/**
+ * A tool call as Markdown: its tool in bold, what the agent said it is for or the file it works on, and what it ran.
+ * A command ([input] as text) shows whole, inline when it is one short line and said nothing else, else fenced and
+ * cut at [maxLines]; other input is JSON arguments, shown inline and shortened, only when nothing else says what the
+ * call did. OpenCode gives most shell calls no description, so without the command a call read as a bare **shell**.
+ */
+internal fun callMarkdown(call: ToolCall, input: String, maxLines: Int): List<String> {
+    val tool = "**${call.tool.ifEmpty { "Tool" }}**"
+    val what = listOf(call.target_path, call.description).firstOrNull { it.isNotBlank() }
+    val given = input.trim()
+    val isCommand = given.isNotEmpty() && call.input?.media_type.orEmpty().let { it.isEmpty() || it.startsWith("text/") }
+    fun code(text: String) = " · `${text.replace("`", "'")}`"
+    return when {
+        isCommand && what == null && '\n' !in given && given.length <= INLINE_COMMAND -> listOf(tool + code(given))
+        isCommand -> listOf(tool + (what?.let(::code) ?: "")) + if (given == what) emptyList() else listOf(fenced(given, maxLines))
+        what == null && given.isNotEmpty() && given != "{}" -> listOf(tool + code(shortened(given.replace(Regex("\\s+"), " "))))
+        else -> listOf(tool + (what?.let(::code) ?: ""))
+    }
+}
+
+/** The longest command shown on the tool's own line; a longer one goes in a block of its own. */
+private const val INLINE_COMMAND = 120
+
+private fun shortened(text: String): String = if (text.length <= INLINE_COMMAND) text else text.take(INLINE_COMMAND - 1) + "…"
 
 /** [text] in a code fence longer than any run of backticks in it, cut to [maxLines] lines with a note saying so. */
 internal fun fenced(text: String, maxLines: Int): String {
