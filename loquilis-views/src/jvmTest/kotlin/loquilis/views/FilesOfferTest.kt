@@ -105,6 +105,29 @@ class FilesOfferTest {
         assertNull(state.drafts[state.currentId])
     }
 
+    /**
+     * A conversation asked for before its folder existed waits while the host makes one, as Tutilis sets up its
+     * workspace, and starts there, named as it was, once the host says the folder is ready.
+     */
+    @Test fun aConversationWaitsForTheFolderTheHostIsMaking() {
+        val state = state()
+        assertFalse(state.folderReady(dir), "nothing waits yet")
+        state.newName = "Retirement age"
+        state.chosen("opencode")
+        state.awaitFolder("opencode", "gemma3:4b")
+        val folder = dir.resolve("Cogilis")
+        assertTrue(state.folderReady(folder))
+        val started = checkNotNull(store.conversation(checkNotNull(state.currentId)))
+        assertEquals(folder.toString(), started.workspace_path)
+        assertEquals("opencode", started.agent?.cli)
+        assertEquals("Retirement age", started.title)
+        assertFalse(state.folderReady(folder), "started once")
+        // Opening the page again forgets what waited, so a later setup starts nothing unasked.
+        state.awaitFolder("opencode", "")
+        state.startChoosing()
+        assertFalse(state.folderReady(folder))
+    }
+
     /** Return holds the question with the card showing, and sends nothing; choosing to ask OpenCode opens its setup. */
     @Test fun theWindowSaysSoBeforeTheModelCanGuess() = runDesktopComposeUiTest(1100, 760) {
         val state = state()

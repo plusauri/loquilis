@@ -119,6 +119,7 @@ public class LibraryState(
     /** Opens the New conversation page, blank, with the keys in its Name box. */
     public fun startChoosing() {
         newName = ""
+        waitingForFolder = null
         composing = true
         choosingAsked++
     }
@@ -127,6 +128,7 @@ public class LibraryState(
     public fun cancelChoosing() {
         composing = false
         carried = null
+        waitingForFolder = null
     }
 
     /** Back to the New conversation page, with the name typed before, from a setup or an agent found not ready. */
@@ -356,9 +358,32 @@ public class LibraryState(
         if (showing == null) current = ConversationState(store, conversationId).also { it.following = true } else showing.open(conversationId)
     }
 
+    /** The agent and model of a new conversation waiting for its folder, which the host is still making. */
+    private var waitingForFolder: Pair<String, String>? = null
+
+    /**
+     * Keeps a new conversation with [agent] and [model] waiting, when the host has no folder for it yet and has gone
+     * to make one, such as by setting up its workspace. [folderReady] starts it.
+     */
+    public fun awaitFolder(agent: String, model: String) {
+        waitingForFolder = agent to model
+    }
+
+    /**
+     * Starts the conversation waiting for a folder ([awaitFolder]) in [folder], and shows it, so a person who set up a
+     * folder midway comes back to the conversation they asked for. Says whether one was waiting.
+     */
+    public fun folderReady(folder: Path): Boolean {
+        val (agent, model) = waitingForFolder ?: return false
+        waitingForFolder = null
+        newConversation(folder, agent, model)
+        return true
+    }
+
     /** Starts a conversation for [agent] to work on in [workspace], and shows it. */
     public fun newConversation(workspace: Path, agent: String = agentNames.first(), model: String = "") {
         val title = namedAtCreate.also { namedAtCreate = "" }
+        waitingForFolder = null
         val conversation = store.newConversation(workspace, now(), cli = agent, model = model, title = title)
         carried?.let { (text, from) ->
             drafts[conversation.id] = text

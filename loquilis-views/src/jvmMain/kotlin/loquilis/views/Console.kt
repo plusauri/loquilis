@@ -78,7 +78,8 @@ public fun standardSetups(): Map<String, OllamaSetup> = mapOf("local" to OllamaS
  *
  * A new conversation with an agent that needs a folder starts in [LibraryState.workFolder] when the host set one.
  * Otherwise [chooseFolder] runs: by default a folder dialog over this window. A host can do something else there,
- * such as offer to set up its workspace, and return null to start nothing.
+ * such as offer to set up its workspace, and return null to start nothing yet: the conversation then waits, and
+ * [LibraryState.folderReady] starts it once the host has the folder.
  *
  * Each change of [raise] brings the window forward, out of the Dock if it was minimized: a host that opens the
  * console from a button counts the presses, so pressing it again while the console is open shows the console.
@@ -109,7 +110,7 @@ public fun ConsoleWindow(
         theme {
             LibraryWindow(state, brand, keys, chooseExportFile = { chooseExportFile(it) }) { agent, model ->
                 val folder = if (state.needsFolder(agent)) state.workFolder ?: chooseFolder() else Path.of("")
-                folder?.let { state.newConversation(it, agent, model) }
+                if (folder != null) state.newConversation(folder, agent, model) else state.awaitFolder(agent, model)
             }
         }
     }
