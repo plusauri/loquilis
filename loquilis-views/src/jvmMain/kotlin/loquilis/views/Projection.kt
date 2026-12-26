@@ -289,12 +289,15 @@ private fun commandLine(command: AppCommand): String = when (val kind = command.
 private fun firstLine(content: Content?): String =
     content?.preview.orEmpty().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
-/** How a turn ended: its [turnLine], or "Stopped · 7.4 s" for one the user stopped, which reports no tokens and may report no cost. */
+/**
+ * How a turn ended: its [turnLine], or "Stopped after 7.4 s" for one the user stopped, which reports no tokens and may
+ * report no cost. A stopped turn with no length known says only "Stopped", rather than a "0.0 s" that reads as nothing.
+ */
 internal fun turnEndLine(entry: Entry, result: TurnResult): String {
     if (entry.state != EntryState.ENTRY_STATE_INTERRUPTED) return turnLine(result)
+    val ran = result.duration?.let { it.getSeconds() + it.getNano() / 1e9 }?.takeIf { it >= 0.05 }
     return buildList {
-        add("Stopped")
-        result.duration?.let { add(seconds(it.getSeconds() + it.getNano() / 1e9)) }
+        add(if (ran != null) "Stopped after ${seconds(ran)}" else "Stopped")
         result.usage?.cost_micro_usd?.takeIf { it > 0 }?.let { add(money(it)) }
     }.joinToString(" · ")
 }

@@ -136,6 +136,14 @@ class AcpParserTest {
         assertEquals(EntryState.ENTRY_STATE_INTERRUPTED, log.entries.first().state)
     }
 
+    /** OpenCode sends no timestamps of its own: a turn's length is from the message to the line that ends it. */
+    @Test fun aTurnWithoutAgentTimesIsMeasuredByWhenItsLinesCame() {
+        parser.userMessage("Hi", EPOCH).forEach(log::apply)
+        parser.line(++rawSeq, cancelled, EPOCH.plusMillis(2_500)).onEach(log::apply)
+        val result = (endOf().body!!.kind as EntryKind.TurnEnd).result
+        assertEquals(java.time.Duration.ofMillis(2_500), result.duration)
+    }
+
     @Test fun anUnusualStopReasonFailsTheTurnAndSaysWhy() {
         feed("""{"jsonrpc":"2.0","id":3,"result":{"stopReason":"max_tokens"}}""")
         assertEquals(EntryState.ENTRY_STATE_FAILED, endOf().state)

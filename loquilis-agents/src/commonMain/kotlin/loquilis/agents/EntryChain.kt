@@ -59,6 +59,10 @@ internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive
 
 internal fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 
+/** The later of [a] and [b]. */
+internal fun laterOf(a: Instant, b: Instant): Instant =
+    if (b.getEpochSecond() > a.getEpochSecond() || (b.getEpochSecond() == a.getEpochSecond() && b.getNano() > a.getNano())) b else a
+
 internal fun elapsedBetween(from: Instant, to: Instant) = run {
     val nanos = (to.getEpochSecond() - from.getEpochSecond()) * 1_000_000_000 + (to.getNano() - from.getNano())
     com.squareup.wire.durationOfSeconds(nanos.floorDiv(1_000_000_000), nanos.mod(1_000_000_000L))

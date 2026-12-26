@@ -65,8 +65,11 @@ class ProjectionTest {
     fun aStoppedTurnSaysSoInsteadOfCountingNothing() {
         val result = TurnResult(duration = Duration.ofMillis(7_400), usage = Usage(), agent_turns = 2, is_error = true)
         val end = entry("e", "u", EntryBody(turn_result = result), EntryState.ENTRY_STATE_INTERRUPTED)
-        assertEquals("Stopped · 7.4 s", turnEndLine(end, result))
-        assertEquals("Stopped · 7.4 s · $0.010", turnEndLine(end, result.copy(usage = Usage(cost_micro_usd = 10_000))))
+        assertEquals("Stopped after 7.4 s", turnEndLine(end, result))
+        assertEquals("Stopped after 7.4 s · $0.010", turnEndLine(end, result.copy(usage = Usage(cost_micro_usd = 10_000))))
+        // No length known, or none measured: no "0.0 s" that reads as nothing.
+        assertEquals("Stopped", turnEndLine(end, result.copy(duration = Duration.ZERO)))
+        assertEquals("Stopped", turnEndLine(end, result.copy(duration = null)))
         assertEquals(turnLine(result), turnEndLine(end.copy(state = EntryState.ENTRY_STATE_FAILED), result))
     }
 

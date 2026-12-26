@@ -82,7 +82,10 @@ public class AcpParser(
         val message = runCatching { Json.parseToJsonElement(line) as? JsonObject }.getOrNull()
             ?: return listOf(chain.append(receivedAt, Author.AUTHOR_APP, unreadable(line), raw))
         val params = message["params"] as? JsonObject
-        val at = ((params?.get("_meta") as? JsonObject)?.long("agentTimestampMs"))?.let(::instantOfMillis) ?: lastAt ?: receivedAt
+        // The agent's own clock when it gives one (Grok does). OpenCode does not, so it is when the line came, never earlier
+        // than the last one: falling back to the last time alone stamped a whole turn with its start, and measured 0.0 s.
+        val at = ((params?.get("_meta") as? JsonObject)?.long("agentTimestampMs"))?.let(::instantOfMillis)
+            ?: lastAt?.let { laterOf(it, receivedAt) } ?: receivedAt
         lastAt = at
         val result = message["result"] as? JsonObject
         return when {
