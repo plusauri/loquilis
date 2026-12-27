@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import loquilis.agents.CatalogModel
+import loquilis.agents.MemoryCheck
 import loquilis.agents.OllamaSetup
 import loquilis.agents.PullProgress
 import loquilis.agents.RunnerState
@@ -63,7 +64,12 @@ public class SetupState(
     public val offlineOnly: Boolean = false,
     /** The agent calls tools, so only models that can are offered. */
     public val toolsOnly: Boolean = false,
+    private val freeMemoryGb: () -> Double? = MemoryCheck::freeGb,
 ) {
+    /** About how much memory is free, looked at with each [refresh], or null when the system does not say. */
+    public var freeNowGb: Double? by mutableStateOf<Double?>(null)
+        private set
+
     public var runner: RunnerState? by mutableStateOf<RunnerState?>(null)
         private set
     public var pulling: CatalogModel? by mutableStateOf<CatalogModel?>(null)
@@ -98,6 +104,7 @@ public class SetupState(
 
     public suspend fun refresh() {
         val checked = withContext(Dispatchers.IO) { setup.check() }
+        freeNowGb = withContext(Dispatchers.IO) { freeMemoryGb() }
         if (toolsOnly && checked is RunnerState.Ready) {
             withTools = withContext(Dispatchers.IO) { checked.models.filter(setup::canUseTools).toSet() }
         }
@@ -188,6 +195,7 @@ internal fun SetupPanel(setup: SetupState, onClose: () -> Unit, onBack: () -> Un
             RunnerState.NotRunning -> Note("Ollama is installed but not running. Starting it opens the Ollama app, and this card notices when it is ready.")
             RunnerState.NoModels, is RunnerState.Ready -> {
                 if (setup.toolsOnly) Note("This agent works through tools, so only models that can use them are listed.")
+                setup.freeNowGb?.let { Note("About ${gb(it)} of this computer's ${gb(setup.memoryGb)} of memory is free now.") }
                 setup.installed.forEachIndexed { index, name ->
                     InstalledChoice(name, setup.models.firstOrNull { it.name == name }, first = index == 0, enabled = setup.pulling == null) { onStart(name) }
                 }
@@ -310,7 +318,7 @@ private fun Buttons(content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { content() }
 }
 
-private fun gb(value: Double) = if (value < 1) "%.0f MB".format(value * 1000) else "%.1f GB".format(value)
+internal fun gb(value: Double) = if (value < 1) "%.0f MB".format(value * 1000) else "%.1f GB".format(value)
 
 private fun openInBrowser(url: String) {
     runCatching { Desktop.getDesktop().browse(URI(url)) }

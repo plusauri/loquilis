@@ -77,6 +77,7 @@ import loquilis.agents.RunnerState
 import loquilis.model.Conversation
 import loquilis.model.Decision
 import loquilis.store.AgentReadiness
+import loquilis.agents.ModelMemory
 import loquilis.store.ChatStatus
 import loquilis.store.DataGoes
 import loquilis.store.modelInUse
@@ -558,6 +559,15 @@ private fun AskCard(ask: PermissionAsk, more: Int, onAnswer: (Decision) -> Unit)
  */
 @Composable
 private fun FilesCard(chat: String, offer: String?, folder: String?, words: FolderWords, onAsk: () -> Unit, onSendAnyway: () -> Unit) {
+    ChoiceCard(filesCardTitle(chat, words), filesCardWords(chat, offer?.let(::agentLabel), folder, words)) {
+        if (offer != null) DialogConfirmButton("Ask ${agentLabel(offer)}", onClick = onAsk)
+        DialogDismissButton("Send here anyway", onClick = onSendAnyway)
+    }
+}
+
+/** A choice to make before going on, above the box to write in: what it is, why, and its [buttons]. */
+@Composable
+private fun ChoiceCard(title: String, words: String, buttons: @Composable RowScope.() -> Unit) {
     val palette = LocalPalette.current
     Column(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)
@@ -567,12 +577,9 @@ private fun FilesCard(chat: String, offer: String?, folder: String?, words: Fold
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(filesCardTitle(chat, words), color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold)
-        Text(filesCardWords(chat, offer?.let(::agentLabel), folder, words), color = palette.muted, style = type.detail)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (offer != null) DialogConfirmButton("Ask ${agentLabel(offer)}", onClick = onAsk)
-            DialogDismissButton("Send here anyway", onClick = onSendAnyway)
-        }
+        Text(title, color = palette.ink, style = type.body, fontWeight = FontWeight.SemiBold)
+        Text(words, color = palette.muted, style = type.detail)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)
     }
 }
 
@@ -590,6 +597,22 @@ internal fun filesCardWords(chat: String, offer: String?, folder: String?, words
     return if (offer != null) "$why $offer can read them, with a model on this computer: Ask $offer starts a new conversation there with your question."
     else "$why Paste the part you mean into your message, or send it as it is."
 }
+
+/** A model held back from loading because it would take most of the free memory: load it, or choose another. */
+@Composable
+private fun MemoryCard(load: ModelMemory, onLoad: () -> Unit, onOther: (() -> Unit)?) {
+    ChoiceCard(MEMORY_TITLE, memoryWords(load)) {
+        DialogConfirmButton("Load it", onClick = onLoad)
+        if (onOther != null) DialogDismissButton("Choose another model", onClick = onOther)
+    }
+}
+
+internal const val MEMORY_TITLE: String = "This model would take most of the free memory"
+
+/** What the memory card says: the model's size, what is free, and what a tight load feels like. */
+internal fun memoryWords(load: ModelMemory): String =
+    "${load.model} holds about ${gb(load.needsGb)} while it answers, and about ${gb(load.freeGb)} is free now. The computer may stop " +
+        "responding for a few seconds while it loads. Closing other apps frees memory, and a smaller model needs less. Sending a message loads it too."
 
 /** Send and Stop: the chat's own buttons, bigger than the kit's pills because writing is what the window is for. */
 @Composable
@@ -631,6 +654,7 @@ private fun Composer(state: LibraryState, id: String, onStart: (agent: String) -
     val chat = state.chat(id)
     val status by chat.status.collectAsState()
     val asks by chat.asks.collectAsState()
+    val heavy by chat.held.collectAsState()
     val text = state.drafts[id].orEmpty()
     val canSend = text.isNotBlank()
     // Why the last message could not go. It stays typed, for once it can.
@@ -679,6 +703,10 @@ private fun Composer(state: LibraryState, id: String, onStart: (agent: String) -
                     if (refused == null) state.drafts.remove(id)
                 },
             )
+        }
+        heavy?.let { load ->
+            val cli = state.store.conversation(id)?.agent?.cli
+            MemoryCard(load, onLoad = chat::loadAnyway, onOther = cli?.let { { onStart(it) } })
         }
         val now by produceState(Instant.now(), status) {
             while (status is ChatStatus.Working) {

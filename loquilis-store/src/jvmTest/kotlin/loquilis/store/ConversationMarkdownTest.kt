@@ -66,6 +66,7 @@ class ConversationMarkdownTest {
         // Other tools: the file or the description when there is one, else their arguments, shortened.
         assertEquals(listOf("**read** · `plans/a.json`"), call("""{"filePath":"plans/a.json"}""", "application/json", path = "plans/a.json", tool = "read"))
         assertEquals(listOf("""**grep** · `{"pattern": "retire"}`"""), call("{\"pattern\":\n \"retire\"}", "application/json", tool = "grep"))
+        assertEquals(listOf("**read** · this folder"), call("""{"filePath":"."}""", "application/json", path = ".", tool = "read"))
         val long = call("""{"q":"${"x".repeat(200)}"}""", "application/json", tool = "search").single()
         assertTrue(long.endsWith("…`") && long.length < 150, long)
         assertEquals(listOf("**todo**"), call("{}", "application/json", tool = "todo"))

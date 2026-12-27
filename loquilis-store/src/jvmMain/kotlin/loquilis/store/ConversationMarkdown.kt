@@ -106,10 +106,12 @@ public fun conversationMarkdown(
  */
 internal fun callMarkdown(call: ToolCall, input: String, maxLines: Int): List<String> {
     val tool = "**${call.tool.ifEmpty { "Tool" }}**"
+    // The conversation's own folder, which an agent names `.`, says nothing to a reader as a dot.
+    val here = call.target_path in setOf(".", "./")
     val what = listOf(call.target_path, call.description).firstOrNull { it.isNotBlank() }
     val given = input.trim()
     val isCommand = given.isNotEmpty() && call.input?.media_type.orEmpty().let { it.isEmpty() || it.startsWith("text/") }
-    fun code(text: String) = " · `${text.replace("`", "'")}`"
+    fun code(text: String) = if (here && text == what) " · this folder" else " · `${text.replace("`", "'")}`"
     return when {
         isCommand && what == null && '\n' !in given && given.length <= INLINE_COMMAND -> listOf(tool + code(given))
         isCommand -> listOf(tool + (what?.let(::code) ?: "")) + if (given == what) emptyList() else listOf(fenced(given, maxLines))

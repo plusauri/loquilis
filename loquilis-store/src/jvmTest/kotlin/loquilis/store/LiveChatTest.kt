@@ -343,11 +343,12 @@ class LiveChatTest {
     @EnabledIfEnvironmentVariable(named = "LOQUILIS_LOCAL", matches = "1")
     fun theRealOpenCodeAnswersOnTheModelsCopyWithA32kContext() {
         val model = System.getenv("LOQUILIS_LOCAL_MODEL") ?: "gemma4:e2b"
-        val agent = OpenCodeAgent()
+        val agent = OpenCodeAgent(keepAlive = { "2m" })
         val id = store.newConversation(dir, AT, cli = "opencode", model = model).id
         val chat = LiveChat(store, id, agent)
         val started = System.currentTimeMillis()
-        chat.prepare()
+        // Not held back for its size: the person running this asked for it.
+        chat.loadAnyway()
         assertEquals(ChatStatus.Loading, chat.status.value)
         runBlocking { withTimeout(300_000) { chat.status.first { it == ChatStatus.Idle } } }
         println("LOCAL loaded in ${System.currentTimeMillis() - started} ms")
@@ -357,12 +358,55 @@ class LiveChatTest {
         chat.send("Reply with only the word OK. Use no tools.")
         runBlocking { withTimeout(300_000) { chat.status.first { it is ChatStatus.Idle || it is ChatStatus.Failed } } }
         println("LOCAL answered in ${System.currentTimeMillis() - asked} ms")
+        val runner = "http://localhost:11434"
+        val copy = loquilis.agents.Ollama.contextCopyName(model)
+        fun ps() = java.net.URI.create("$runner/api/ps").toURL().readText()
+
+        // Let go of between two messages, OpenCode's next request loads it for Ollama's own five minutes; the turn's
+        // end says the time chosen again.
+        loquilis.agents.Ollama.unload(runner, copy)
+        chat.send("Reply with only the word YES. Use no tools.")
+        runBlocking { withTimeout(300_000) { chat.status.first { it is ChatStatus.Idle || it is ChatStatus.Failed } } }
+        Thread.sleep(3_000)
+        val until = Regex(""""expires_at":"([^"]+)"""").find(ps())!!.groupValues[1]
+        val left = java.time.Duration.between(java.time.Instant.now(), java.time.OffsetDateTime.parse(until)).seconds
+        println("LOCAL kept for another $left s; loaded: ${ps()}")
+        assertTrue(left in 60..120, "kept $left s, not the two minutes chosen")
+
         chat.stop()
         agent.close()
+        Thread.sleep(3_000)
+        assertTrue(copy !in ps(), "closing frees the model: ${ps()}")
         val conversation = store.conversation(id)!!
         assertTrue(conversation.outcome?.status != OutcomeStatus.OUTCOME_STATUS_ERROR, conversation.outcome?.reason.orEmpty())
         assertTrue("Text" in kinds(id), kinds(id).toString())
         assertEquals("ollama/$model", conversation.modelInUse, "the copy reads as the model chosen")
+    }
+
+    /**
+     * Whether a model is fit for the catalog as one that works with OpenCode: it opens a file and answers from it, three
+     * times of three. Same switch and model setting as above. Run it before a model's `tools` is set in `local-models.json`.
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "LOQUILIS_LOCAL", matches = "1")
+    fun theRealOpenCodeAnswersFromAFileItReads() {
+        val model = System.getenv("LOQUILIS_LOCAL_MODEL") ?: "gemma4:e2b"
+        java.nio.file.Files.writeString(dir.resolve("trip.json"), """{"traveler":"Robin","destination":"Lisbon","nights":17}""")
+        val agent = OpenCodeAgent(keepAlive = { "2m" })
+        val right = (1..3).count { round ->
+            val id = store.newConversation(dir, AT, cli = "opencode", model = model).id
+            val chat = LiveChat(store, id, agent)
+            val asked = System.currentTimeMillis()
+            chat.send("How many nights is the trip in trip.json? Read the file, then answer in one sentence.")
+            val ended = runBlocking { kotlinx.coroutines.withTimeoutOrNull(90_000) { chat.status.first { it is ChatStatus.Idle || it is ChatStatus.Failed } } }
+            chat.stop()
+            val reply = entries(id).mapNotNull { it.body?.agent_text?.text?.inline_ }.joinToString(" ")
+            println("LOCAL $model round $round: ${System.currentTimeMillis() - asked} ms, $ended, ${kinds(id)}: $reply")
+            if (round == 1) println("LOCAL memory " + java.net.URI.create("http://localhost:11434/api/ps").toURL().readText())
+            "Call" in kinds(id) && "17" in reply
+        }
+        agent.close()
+        assertEquals(3, right, "$model answered from the file $right times of 3")
     }
 
     /** The real Grok: it asks despite settings that approve everything, stops, and remembers across a restart. Costs a few cents. */

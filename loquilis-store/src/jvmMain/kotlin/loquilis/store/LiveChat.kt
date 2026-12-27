@@ -22,6 +22,8 @@ import loquilis.agents.ClaudeStreamParser
 import loquilis.agents.AcpParser
 import loquilis.agents.GrokLiveSession
 import loquilis.agents.OpenCodeLiveSession
+import loquilis.agents.MemoryCheck
+import loquilis.agents.ModelMemory
 import loquilis.agents.ParseOutput
 import loquilis.agents.PermissionAsk
 import loquilis.agents.SessionEvent
@@ -95,6 +97,20 @@ public interface Agent {
      */
     public fun prepare(conversation: Conversation) {}
 
+    /**
+     * Whether [prepare] has a model to load. Only then does a chat call it, and [turnEnded], and say it is loading.
+     */
+    public val loadsModel: Boolean get() = false
+
+    /**
+     * What loading [conversation]'s model would take of this computer's memory, or null when it is loaded already or
+     * there is nothing to say. It asks the runner, so call it off the UI thread.
+     */
+    public fun memoryToLoad(conversation: Conversation): ModelMemory? = null
+
+    /** A turn ended with nothing waiting: the time to say how long the model stays in memory. Called off the UI thread. */
+    public fun turnEnded(conversation: Conversation) {}
+
     /** Lets go of what the agent holds beyond its sessions, such as a model in memory, as the console closes. */
     public fun close() {}
 }
@@ -108,8 +124,11 @@ internal class ContextCopies(
     private val baseUrl: String,
     private val make: (baseUrl: String, model: String) -> String,
     private val load: (baseUrl: String, model: String, keepAlive: String) -> Unit,
+    private val free: (baseUrl: String, model: String) -> Unit,
 ) {
     private val made = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    @Volatile private var closed = false
 
     /** The models it has handed out, which [Agent.close] lets go of. */
     val used: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -125,7 +144,17 @@ internal class ContextCopies(
     /** Makes [model]'s copy if need be and loads it for [keepAlive]. Throws when Ollama cannot. */
     fun prepare(model: String, keepAlive: String) {
         if (Ollama.isCloudModel(model) || !Ollama.isLoopback(baseUrl)) return
-        load(baseUrl, runOn(model), keepAlive)
+        if (closed) return
+        val running = runOn(model)
+        load(baseUrl, running, keepAlive)
+        // The console closed while it loaded: nothing else would let go of it now.
+        if (closed) free(baseUrl, running)
+    }
+
+    /** Lets go of every model handed out, and loads no more. */
+    fun close() {
+        closed = true
+        used.forEach { free(baseUrl, it) }
     }
 }
 
@@ -238,8 +267,8 @@ public class GrokAgent(
 public class OpenCodeAgent(
     private val command: List<String> = listOf("opencode"),
     private val ollamaUrl: String = "http://localhost:11434",
-    private val unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
-    /** How long Ollama keeps the model after [prepare] loads it, as Ollama reads it (`"5m"`). */
+    unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
+    /** How long Ollama keeps the model after it is used, as Ollama reads it (`"5m"`). */
     private val keepAlive: () -> String = { "5m" },
     makeCopy: (baseUrl: String, model: String) -> String = { url, model -> Ollama.makeContextCopy(url, model) },
     load: (baseUrl: String, model: String, keepAlive: String) -> Unit = { url, model, alive -> Ollama.load(url, model, alive) },
@@ -270,7 +299,7 @@ public class OpenCodeAgent(
         return CommandPath.output(listOf(found.path) + command.drop(1) + "--version", seconds = 10)?.let(::readVersion)?.also { versions[key] = it }
     }
 
-    private val copies = ContextCopies(ollamaUrl, makeCopy, load)
+    private val copies = ContextCopies(ollamaUrl, makeCopy, load, unload)
 
     override fun dataGoes(conversation: Conversation?): DataGoes {
         val model = conversation?.modelInUse ?: return DataGoes.Unknown
@@ -311,9 +340,21 @@ public class OpenCodeAgent(
         conversation.modelInUse?.let(::ollamaModel)?.let { copies.prepare(it, keepAlive()) }
     }
 
+    override val loadsModel: Boolean = true
+
+    override fun memoryToLoad(conversation: Conversation): ModelMemory? =
+        conversation.modelInUse?.let(::ollamaModel)?.let { MemoryCheck.toLoad(ollamaUrl, it) }
+
+    /**
+     * OpenCode's requests name no time, so a model let go of between two messages came back for Ollama's own five
+     * minutes, whatever the settings say. Said again after each turn, while it is still loaded, the time holds, and a
+     * change in settings applies from the next turn on.
+     */
+    override fun turnEnded(conversation: Conversation): Unit = prepare(conversation)
+
     /** OpenCode leaves the model to Ollama, which would hold it five minutes after Loquilis closes. */
     override fun close() {
-        copies.used.forEach { unload(ollamaUrl, it) }
+        copies.close()
     }
 
     /** The Ollama model in [model], with or without OpenCode's `ollama/`, or null for another provider's. */
@@ -360,7 +401,7 @@ public class LocalChatAgent(
      * holds gigabytes, so less, but long enough that a reply read and answered does not wait for it to load again.
      */
     private val keepAlive: () -> String = { "2m" },
-    private val unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
+    unload: (baseUrl: String, model: String) -> Unit = Ollama::unload,
     /**
      * What the model is told first, each turn. The default says it has no tools, so it says so when asked about a
      * file rather than asking for the file's text, and names the agent that can open one. A host may say more.
@@ -378,7 +419,7 @@ public class LocalChatAgent(
     override val readsFiles: Boolean = false
 
     /** The models this agent has run on, which it lets go of when the console closes. */
-    private val copies = ContextCopies(baseUrl, makeCopy, load)
+    private val copies = ContextCopies(baseUrl, makeCopy, load, unload)
 
     /**
      * On this computer when the runner is, and the model is not one the runner forwards to its maker's cloud.
@@ -414,9 +455,14 @@ public class LocalChatAgent(
         conversation.modelInUse?.let { copies.prepare(it, keepAlive()) }
     }
 
+    override val loadsModel: Boolean = true
+
+    override fun memoryToLoad(conversation: Conversation): ModelMemory? =
+        conversation.modelInUse?.let { MemoryCheck.toLoad(baseUrl, it) }
+
     /** Frees the memory of every model it used, at once, without waiting out [keepAlive]. */
     override fun close() {
-        copies.used.forEach { unload(baseUrl, it) }
+        copies.close()
     }
 
     public companion object {
@@ -477,6 +523,7 @@ public class LiveChat(
     private var stopping = false
     private var preparing = false
     private var lastPrepared = 0L
+    private var loadAccepted = false
 
     private val currentStatus = MutableStateFlow<ChatStatus>(ChatStatus.Idle)
     private val waitingAsks = MutableStateFlow<List<PermissionAsk>>(emptyList())
@@ -487,6 +534,14 @@ public class LiveChat(
 
     /** What the agent is waiting to hear, oldest first. */
     public val asks: StateFlow<List<PermissionAsk>> = waitingAsks.asStateFlow()
+
+    private val heldLoad = MutableStateFlow<ModelMemory?>(null)
+
+    /**
+     * The load [prepare] is holding back because it would take most of the free memory ([ModelMemory.tight]), for the
+     * person to choose: [loadAnyway], a message, which loads it too, or another model. Null when none is held.
+     */
+    public val held: StateFlow<ModelMemory?> = heldLoad.asStateFlow()
 
     /** Moves each time something new is on disk. */
     public val written: StateFlow<Long> = writes.asStateFlow()
@@ -500,6 +555,8 @@ public class LiveChat(
                 currentStatus.value = ChatStatus.Failed(failure.message ?: "The agent did not start.", listOf(text))
                 return
             }
+            loadAccepted = true
+            heldLoad.value = null
             nameConversation(text)
             running.send(text)
             turnsToGo++
@@ -512,24 +569,39 @@ public class LiveChat(
      * Gets the model ready before the first message ([Agent.prepare]), on a thread of its own, showing
      * [ChatStatus.Loading] while it does if nothing else is under way. Called again while one is under way, or within
      * [PREPARE_AGAIN_MILLIS] of the last one that worked, it does nothing, so a view may call it as often as it likes:
-     * when a conversation opens, and when the person starts typing after a pause.
+     * when a conversation opens, and when the person starts typing after a pause, the agent already running or not:
+     * its model may have been let go of since. A load that would take most of the free memory is [held] instead, until
+     * the person has accepted it once in this chat.
      */
     public fun prepare() {
         val conversation = synchronized(lock) {
             val recent = System.currentTimeMillis() - lastPrepared < PREPARE_AGAIN_MILLIS
-            if (preparing || recent || session != null) return
+            if (!agent.loadsModel || preparing || recent || currentStatus.value is ChatStatus.Working) return
             preparing = true
             if (currentStatus.value == ChatStatus.Idle) currentStatus.value = ChatStatus.Loading
             store.conversation(conversationId)
         }
         thread(isDaemon = true, name = "prepare-$conversationId") {
-            val worked = conversation != null && runCatching { agent.prepare(conversation) }.isSuccess
+            val heavy = conversation?.takeIf { !synchronized(lock) { loadAccepted } }
+                ?.let { runCatching { agent.memoryToLoad(it) }.getOrNull() }?.takeIf(ModelMemory::tight)
+            // Accepted meanwhile, by a message sent while the memory was being looked at, it is not held.
+            val holding = synchronized(lock) { heavy.takeIf { !loadAccepted }.also { heldLoad.value = it } }
+            val worked = holding == null && conversation != null && runCatching { agent.prepare(conversation) }.isSuccess
             synchronized(lock) {
                 preparing = false
                 if (worked) lastPrepared = System.currentTimeMillis()
                 if (currentStatus.value == ChatStatus.Loading) currentStatus.value = ChatStatus.Idle
             }
         }
+    }
+
+    /** Loads the model [prepare] [held] back: the person has seen what it takes. */
+    public fun loadAnyway() {
+        synchronized(lock) {
+            loadAccepted = true
+            heldLoad.value = null
+        }
+        prepare()
     }
 
     public fun answer(ask: PermissionAsk, decision: Decision) {
@@ -628,6 +700,9 @@ public class LiveChat(
         waitingAsks.value = emptyList()
         turnsToGo = (turnsToGo - 1).coerceAtLeast(0)
         currentStatus.value = if (turnsToGo > 0) ChatStatus.Working(turnsToGo - 1, now()) else ChatStatus.Idle
+        if (turnsToGo == 0 && agent.loadsModel) thread(isDaemon = true, name = "turn-ended-$conversationId") {
+            runCatching { store.conversation(conversationId)?.let(agent::turnEnded) }
+        }
     }
 
     /** Forgets the session, for a new one to start with the next message. Called holding [lock]. */

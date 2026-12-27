@@ -81,6 +81,77 @@ class ContextCopyAgentTest {
         assertEquals(listOf("gemma4:e2b-loquilis-32k"), freed)
     }
 
+    @Test fun afterATurnOpenCodeIsHeldForTheTimeChosenThen() {
+        var minutes = "2m"
+        val agent = OpenCodeAgent(keepAlive = { minutes }, makeCopy = makeCopy, load = load, unload = { _, _ -> })
+        val conversation = Conversation(id = "c", agent = AgentBinding(cli = "opencode", model = "gemma4:e2b"))
+        agent.turnEnded(conversation)
+        minutes = "1m"
+        agent.turnEnded(conversation)
+        assertEquals(listOf("2m", "1m"), loaded.map { it.second }, "a change in settings applies from the next turn")
+    }
+
+    @Test fun aModelStillLoadingAsTheConsoleClosesIsLetGoOf() {
+        lateinit var agent: OpenCodeAgent
+        agent = OpenCodeAgent(makeCopy = makeCopy, load = { _, model, _ -> agent.close(); loaded += model to "" }, unload = { _, model -> freed += model })
+        val conversation = Conversation(id = "c", agent = AgentBinding(cli = "opencode", model = "gemma4:e2b"))
+        agent.prepare(conversation)
+        assertEquals(2, freed.size, "at the close, and again once the load that was under way is done")
+        agent.prepare(conversation)
+        assertEquals(1, loaded.size, "closed, it loads nothing more")
+    }
+
+    /** An agent whose model needs [needs] GB of 8 free, counting what is loaded and each turn's end. */
+    private inner class Heavy(private val needs: Double) : Agent {
+        val events = java.util.concurrent.LinkedBlockingQueue<String>()
+        override val loadsModel = true
+        override fun parser(conversationId: String, blobs: loquilis.core.BlobSink, newId: () -> String): AgentParser =
+            loquilis.agents.OpenAiChatParser(conversationId, loquilis.core.ContentFactory(blobs), newId)
+        override fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession =
+            loquilis.agents.HttpChatSession(parser, "http://127.0.0.1:9", "m", "", emptyList(), firstRawSeq)
+        override fun memoryToLoad(conversation: Conversation) = loquilis.agents.ModelMemory("m", needs, 8.0)
+        override fun prepare(conversation: Conversation) { events += "loaded" }
+        override fun turnEnded(conversation: Conversation) { events += "turn ended" }
+        fun next(): String? = events.poll(10, TimeUnit.SECONDS)
+    }
+
+    private fun LiveChat.settled() = runBlocking { withTimeout(10_000) { status.first { it == ChatStatus.Idle } } }
+
+    @Test fun aLoadThatWouldTakeMostOfTheFreeMemoryWaitsToBeAccepted() = withStore { store ->
+        val agent = Heavy(needs = 7.4)
+        val chat = LiveChat(store, store.newConversation(dir, Instant.EPOCH, cli = "local", model = "m").id, agent)
+        chat.prepare()
+        assertEquals(7.4, runBlocking { withTimeout(10_000) { chat.held.first { it != null } } }!!.needsGb)
+        chat.settled()
+        assertTrue(agent.events.isEmpty(), "nothing loads before the person says so")
+        chat.loadAnyway()
+        assertEquals("loaded", agent.next())
+        assertEquals(null, chat.held.value)
+    }
+
+    @Test fun aLoadThatLeavesMostOfTheFreeMemoryDoesNotWait() = withStore { store ->
+        val agent = Heavy(needs = 2.9)
+        val chat = LiveChat(store, store.newConversation(dir, Instant.EPOCH, cli = "local", model = "m").id, agent)
+        chat.prepare()
+        assertEquals("loaded", agent.next())
+        assertEquals(null, chat.held.value)
+    }
+
+    @Test fun aMessageAcceptsTheLoadAndTheModelIsMadeReadyAgainWhileTheAgentRuns() = withStore { store ->
+        val agent = Heavy(needs = 7.4)
+        val chat = LiveChat(store, store.newConversation(dir, Instant.EPOCH, cli = "local", model = "m").id, agent)
+        chat.prepare()
+        runBlocking { withTimeout(10_000) { chat.held.first { it != null } } }
+        chat.settled()
+        chat.send("hello")
+        assertEquals(null, chat.held.value)
+        assertEquals("turn ended", agent.next())
+        chat.settled()
+        chat.prepare()
+        assertEquals("loaded", agent.next(), "the agent is still up, and its model may have been let go of")
+        chat.stop()
+    }
+
     @Test fun theCopyReadsAsTheModelChosen() {
         val reported = Conversation(id = "c", agent = AgentBinding(cli = "opencode", model = "gemma4:e2b", reported_model = "ollama/gemma4:e2b-loquilis-32k"))
         assertEquals("ollama/gemma4:e2b", reported.modelInUse)
@@ -91,6 +162,7 @@ class ContextCopyAgentTest {
         val agent = object : Agent {
             override fun parser(conversationId: String, blobs: loquilis.core.BlobSink, newId: () -> String): AgentParser = error("not started")
             override fun start(conversation: Conversation, parser: AgentParser, firstRawSeq: Long): AgentSession = error("not started")
+            override val loadsModel = true
             override fun prepare(conversation: Conversation) {
                 release.await(10, TimeUnit.SECONDS)
             }

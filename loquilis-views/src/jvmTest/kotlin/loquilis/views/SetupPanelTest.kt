@@ -195,6 +195,27 @@ class SetupPanelTest {
         state.close()
     }
 
+    /** A model that would take most of the free memory waits in its conversation, saying its size, to be loaded or not. */
+    @Test fun aLoadThatWouldTakeMostOfTheMemoryAsksFirst() = runDesktopComposeUiTest(1100, 760) {
+        val loads = java.util.concurrent.atomic.AtomicInteger()
+        val local = LocalChatAgent(store, url)
+        val agent = object : loquilis.store.Agent by local {
+            override fun memoryToLoad(conversation: loquilis.model.Conversation) = loquilis.agents.ModelMemory("gemma4:e2b", 7.4, 5.4)
+            override fun prepare(conversation: loquilis.model.Conversation) { loads.incrementAndGet() }
+        }
+        val state = LibraryState(store, mapOf("local" to agent), networks = { emptyList() })
+        setContent { ConsoleTheme { LibraryWindow(state) { _, _ -> } } }
+        state.newConversation(dir, "local", "gemma4:e2b")
+        showing(MEMORY_TITLE)
+        showing("holds about 7.4 GB while it answers, and about 5.4 GB is free now")
+        shot("memory-card")
+        assertEquals(0, loads.get(), "nothing loads until the person says so")
+        onNodeWithText("Load it").performClick()
+        waitUntil(timeoutMillis = 5_000) { loads.get() == 1 }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(MEMORY_TITLE).fetchSemanticsNodes().isEmpty() }
+        state.close()
+    }
+
     @Test fun anAgentThatUsesToolsIsOfferedOnlyModelsThatCan() = runDesktopComposeUiTest(1100, 760) {
         models = """[{"name":"gemma3:4b"},{"name":"gemma4:e2b"}]"""
         server.createContext("/api/show") { exchange ->

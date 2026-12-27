@@ -100,6 +100,8 @@ class OllamaSetupTest {
 
     @Test fun theRecommendationLeavesMostMemoryToEverythingElse() {
         val names = { gb: Double -> OllamaSetup.recommend(OllamaSetup.catalog, gb).name }
+        assertEquals("gemma3:4b", names(17.2), "for a chat, by the catalog's order, not by which holds the most memory")
+        assertEquals("granite4.1:3b", OllamaSetup.recommend(OllamaSetup.catalog.filter { it.tools }, 17.2).name, "for tools on a 16 GB computer")
         assertEquals("gemma3:1b", names(8.6), "an 8 GB Mac keeps memory for everything else")
         assertEquals("gemma3:4b", names(17.2))
         assertEquals("gemma4:e2b", names(25.8))

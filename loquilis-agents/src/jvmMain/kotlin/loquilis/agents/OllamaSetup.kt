@@ -192,11 +192,11 @@ public class OllamaSetup(
             }
 
         /**
-         * The largest model that leaves most of the memory to everything else: one using over about a third
+         * The best model, the last in the catalog's order, that leaves most of the memory to everything else: one using over about a third
          * made a 16 GB Mac with other work open stutter. With too little memory for any, the smallest.
          */
         public fun recommend(models: List<CatalogModel>, memoryGb: Double = installedMemoryGb()): CatalogModel =
-            models.filter { it.memoryGb <= memoryGb * SHARE }.maxByOrNull { it.memoryGb } ?: models.minBy { it.memoryGb }
+            models.filter { it.memoryGb <= memoryGb * SHARE }.lastOrNull() ?: models.minBy { it.memoryGb }
 
         /** Whether [model] leaves most of [memoryGb] to everything else, as [recommend] wants. */
         public fun suits(model: CatalogModel, memoryGb: Double): Boolean = model.memoryGb <= memoryGb * SHARE

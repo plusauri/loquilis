@@ -1,5 +1,5 @@
 {
-  "about": "Open models Loquilis offers to download into Ollama. Sizes are from ollama.com/library, checked 2026-11-12; gemma3:4b measured with ollama ps 2026-11-18. memory_gb is what the model holds while it answers, measured where noted and otherwise the download plus about 1 GB.",
+  "about": "Open models Loquilis offers to download into Ollama. Sizes are from ollama.com/library, checked 2026-11-12; gemma3:4b measured with ollama ps 2026-11-18. memory_gb is what the model holds while it answers, measured where noted and otherwise the download plus about 1 GB. granite4.1:3b from ollama.com/library and measured with Ollama 0.40.22, 2026-12-27, holding a 32k context. The order matters: a later model answers better, and the last that fits is the one suggested. tools is set only for a model that answered from a file through the real OpenCode (LiveChatTest, theRealOpenCodeAnswersFromAFileItReads); qwen3.5:4b answered right that day but took 50 to 100 s a reply on a 16 GB Mac, so it is not here.",
   "models": [
     {
       "name": "gemma3:1b",
@@ -8,6 +8,15 @@
       "download_gb": 0.8,
       "memory_gb": 1.8,
       "good_for": "Quick, simple answers. Runs on almost any Mac."
+    },
+    {
+      "name": "granite4.1:3b",
+      "label": "Granite 4.1, small",
+      "maker": "IBM",
+      "download_gb": 2.1,
+      "memory_gb": 5.0,
+      "good_for": "The smallest here that can use tools, so it works with OpenCode on a computer with 16 GB. Measured at 5.0 GB while answering.",
+      "tools": true
     },
     {
       "name": "gemma3:4b",
